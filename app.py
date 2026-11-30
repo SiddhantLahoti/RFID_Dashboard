@@ -6,7 +6,7 @@ from fastapi import FastAPI, Query, HTTPException
 from fastapi.responses import Response, FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from data_loader import load_data, get_filter_options
+from data_loader import load_data, get_filter_options , get_range_layout_matrix
 from filters import apply_filters_and_paginate
 from image_service import (
     index_image_directories,
@@ -147,6 +147,12 @@ def api_get_products(
 def api_force_refresh():
     df = load_data(force_reload=True)
     return {"status": "success", "total_records": len(df)}
+
+
+@app.get("/api/range-layout")
+def api_get_range_layout():
+    """Returns the pre-aggregated 7x5 range layout matrix."""
+    return get_range_layout_matrix()
 
 if __name__ == "__main__":
     import uvicorn

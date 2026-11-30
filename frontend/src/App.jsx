@@ -3,13 +3,14 @@ import Header from './components/Header';
 import SidebarFilters from './components/SidebarFilters';
 import ProductGrid from './components/ProductGrid';
 import { fetchServerStatus, fetchFilterOptions, fetchProducts } from './api/stockApi';
+import RangeLayoutView from './components/RangeLayoutView';
 
 export default function App() {
   const [syncStatus, setSyncStatus] = useState(null);
   const [filterOptions, setFilterOptions] = useState(null);
   const [products, setProducts] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
-
+  const [activeTab, setActiveTab] = useState('designs'); // 'designs' | 'range_layout'
   // Pagination State
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(24);
@@ -132,6 +133,17 @@ export default function App() {
     }
   };
 
+  const handleSelectTrayFromLayout = (trayLocation) => {
+  // 1. Set the location filter to this specific tray
+  setFilters((prev) => ({
+    ...prev,
+    location: [trayLocation]
+  }));
+  setPage(1);
+  // 2. Switch tab to Explore Designs view
+  setActiveTab('designs');
+};
+
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col">
       <Header
@@ -139,28 +151,36 @@ export default function App() {
         onSearchChange={(val) => handleFilterChange('search', val)}
         syncStatus={syncStatus}
         onRefresh={handleForceRefresh}
+        activeTab={activeTab}
+        onTabChange={setActiveTab}
       />
 
-        <div className="flex flex-1 p-5 gap-5 overflow-hidden bg-slate-100/70">        <SidebarFilters
-          filterOptions={filterOptions}
-          activeFilters={filters}
-          onFilterChange={handleFilterChange}
-          onReset={handleResetFilters}
-        />
-
-        <ProductGrid
-          products={products}
-          totalItems={totalItems}
-          currentPage={page}
-          totalPages={totalPages}
-          pageSize={pageSize}
-          isLoading={isLoading}
-          onPageChange={setPage}
-          onPageSizeChange={(newSize) => {
-            setPageSize(newSize);
-            setPage(1);
-          }}
-        />
+      <div className="flex flex-1 p-5 gap-5 overflow-hidden bg-slate-100/70">
+        {activeTab === 'designs' ? (
+          <>
+            <SidebarFilters
+              filterOptions={filterOptions}
+              activeFilters={filters}
+              onFilterChange={handleFilterChange}
+              onReset={handleResetFilters}
+            />
+            <ProductGrid
+              products={products}
+              totalItems={totalItems}
+              currentPage={page}
+              totalPages={totalPages}
+              pageSize={pageSize}
+              isLoading={isLoading}
+              onPageChange={setPage}
+              onPageSizeChange={(newSize) => {
+                setPageSize(newSize);
+                setPage(1);
+              }}
+            />
+          </>
+        ) : (
+          <RangeLayoutView onSelectTray={handleSelectTrayFromLayout} />
+        )}
       </div>
     </div>
   );

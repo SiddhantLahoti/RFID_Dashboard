@@ -9,6 +9,20 @@ from config import (
     COL_SET_CODE, COL_CENT_SZ, COL_SUBLOCATION, COL_LOCATION
 )
 from image_service import get_image_source_for_style
+import re
+
+COLUMNS_7 = [
+    "Basic", "AUP / AUR", "USM", "ROW", 
+    "EU/FR", "R&D / Colour", "R&D / Color / NEWPD"
+]
+
+ROWS_5 = [
+    "Bangle/Bracelet/Necklace", 
+    "Earring", 
+    "Pendant", 
+    "Ring", 
+    "Sets"
+]
 
 _df_cache = None
 _filter_options_cache = {}
@@ -116,3 +130,120 @@ def get_filter_options() -> dict:
     if not _filter_options_cache:
         load_data()
     return _filter_options_cache
+
+def classify_location_cell(loc_str: str, desc: str = ""):
+    """Maps a physical location code into the 7x5 cabinet grid."""
+    loc = str(loc_str).strip()
+    is_lgd = loc.upper().startswith("L-") or loc.upper().startswith("L -")
+    norm = loc[2:].strip() if is_lgd else loc
+    parts = [p.upper() for p in re.split(r'[- _/]+', norm) if p]
+
+    # 1. Classify Column (Market / Division)
+    if any(p in ['BASIC'] for p in parts):
+        col = 'Basic'
+    elif any(p in ['AUP', 'AUR'] for p in parts):
+        col = 'AUP / AUR'
+    elif any(p in ['USM', 'MD'] for p in parts):
+        col = 'USM'
+    elif any(p in ['ROW'] for p in parts):
+        col = 'ROW'
+    elif any(p in ['EU', 'FR', 'EUFR'] for p in parts):
+        col = 'EU/FR'
+    elif any('NEW' in p for p in parts):
+        col = 'R&D / Color / NEWPD'
+    elif any(p in ['COLLECTION', 'COL', 'COLL', 'CALLECTION', 'RND'] for p in parts):
+        col = 'R&D / Colour'
+    else:
+        col = 'Basic'
+
+    # 2. Classify Row (Jewelry Category)
+    row = None
+    for p in parts[1:]:
+        if p in ['R', 'RNG', 'RING', 'RNB']:
+            row = 'Ring'
+            break
+        elif p in ['E', 'ER', 'ERN', 'EARRING']:
+            row = 'Earring'
+            break
+        elif p in ['P', 'PND', 'PENDANT']:
+            row = 'Pendant'
+            break
+        elif p in ['S', 'SET', 'SETS']:
+            row = 'Sets'
+            break
+        elif p in ['BN', 'BR', 'N', 'BNG', 'BRC', 'NEC', 'NECP', 'POUCH', 'ROLL']:
+            row = 'Bangle/Bracelet/Necklace'
+            break
+
+    # Fallback to item Description column if location didn't have category token
+    if not row:
+        desc_u = str(desc).upper().strip()
+        if desc_u in ['RNG', 'RNB']:
+            row = 'Ring'
+        elif desc_u in ['ERN', 'ERP']:
+            row = 'Earring'
+        elif desc_u in ['PND', 'COMPN']:
+            row = 'Pendant'
+        elif desc_u in ['BNG', 'BRC', 'NEC', 'NECP', 'BOBRC', 'CHM', 'ANK']:
+            row = 'Bangle/Bracelet/Necklace'
+        elif 'SET' in desc_u:
+            row = 'Sets'
+        else:
+            row = 'Ring'
+
+    origin = 'LGD' if is_lgd else 'Mined'
+    return col, row, origin
+
+_range_layout_cache = None
+
+def get_range_layout_matrix() -> dict:
+    """Builds and caches the 7x5 cabinet layout with tray counts and piece counts."""
+    global _range_layout_cache
+    if _range_layout_cache is not None:
+        return _range_layout_cache
+
+    df = load_data()
+    matrix = {
+        col: {
+            row: {
+                "Mined": {"total_pcs": 0, "trays": []},
+                "LGD": {"total_pcs": 0, "trays": []}
+            }
+            for row in ROWS_5
+        }
+        for col in COLUMNS_7
+    }
+
+    # Group by location and compute tray pieces
+    tray_counts = df.groupby([COL_LOCATION, COL_DESCRIPTION]).size().reset_index(name='count')
+    
+    for _, item in tray_counts.iterrows():
+        loc = item[COL_LOCATION]
+        desc = item[COL_DESCRIPTION]
+        cnt = int(item['count'])
+        if not loc:
+            continue
+
+        c, r, o = classify_location_cell(loc, desc)
+        if c in matrix and r in matrix[c] and o in matrix[c][r]:
+            matrix[c][r][o]["total_pcs"] += cnt
+            
+            # Check if tray is already recorded in list
+            existing = next((t for t in matrix[c][r][o]["trays"] if t["location"] == loc), None)
+            if existing:
+                existing["count"] += cnt
+            else:
+                matrix[c][r][o]["trays"].append({"location": loc, "count": cnt})
+
+    # Sort trays inside each cell alphabetically
+    for c in COLUMNS_7:
+        for r in ROWS_5:
+            for o in ["Mined", "LGD"]:
+                matrix[c][r][o]["trays"].sort(key=lambda x: x["location"])
+
+    _range_layout_cache = {
+        "columns": COLUMNS_7,
+        "rows": ROWS_5,
+        "matrix": matrix
+    }
+    return _range_layout_cache

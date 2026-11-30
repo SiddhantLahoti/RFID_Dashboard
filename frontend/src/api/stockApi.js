@@ -53,3 +53,9 @@ export async function fetchProducts(filters, page = 1, pageSize = 24) {
   if (!res.ok) throw new Error('Failed to fetch products');
   return res.json();
 }
+
+export async function fetchRangeLayout() {
+  const res = await fetch('/api/range-layout');
+  if (!res.ok) throw new Error('Failed to fetch range layout');
+  return res.json();
+}
