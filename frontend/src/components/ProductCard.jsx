@@ -14,6 +14,8 @@ export default function ProductCard({ item }) {
   const metalKt = item["MetalKt"] || "-";
   const location = item["LOCATION"] || "-";
   const sublocation = item["sublocation."] || "-";
+  const shelf = item["SHELF"] || "-";
+  const selfLocation = item["SELF LOCATION"] || "-";
   const grossWt = item["GROSSWT"] || 0;
   const netWt = item["NETWT"] || 0;
   const diaWt = item["DIA WT."] || 0;
@@ -103,10 +105,15 @@ export default function ProductCard({ item }) {
       </div>
 
       {/* 4. Customer & Location Info Bar */}
-      <div className="flex items-center gap-1.5 text-[10px] font-medium mb-3">
+      <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-medium mb-3">
         <span className="bg-amber-50 text-amber-800 border border-amber-200/60 px-2 py-0.5 rounded">
           Cust: {customer}
         </span>
+        {shelf !== "-" && (
+          <span className="bg-indigo-50 text-indigo-700 border border-indigo-200/70 font-bold px-2 py-0.5 rounded">
+            Shelf {shelf}{selfLocation !== "-" ? ` • ${selfLocation}` : ""}
+          </span>
+        )}
         <span className="bg-slate-50 text-slate-600 border border-slate-200/60 px-2 py-0.5 rounded truncate">
           Loc: {location}
         </span>

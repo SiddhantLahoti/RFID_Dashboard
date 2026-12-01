@@ -5,7 +5,7 @@ from config import (
     COL_RFID, COL_BAG_NO, COL_SO_NO, COL_CUSTOMER, COL_DESIGN_NO,
     COL_DESCRIPTION, COL_DIA_QLTY, COL_METAL_KT,
     COL_GROSS_WT, COL_NET_WT, COL_DIA_WT, COL_CENTER_WT,
-    COL_SET_CODE, COL_CENT_SZ, COL_SUBLOCATION, COL_LOCATION
+    COL_SET_CODE, COL_CENT_SZ, COL_SUBLOCATION, COL_LOCATION , COL_SHELF , COL_SELF_LOCATION
 )
 
 def apply_filters_and_paginate(
@@ -22,6 +22,8 @@ def apply_filters_and_paginate(
     metal_kt: Optional[List[str]] = None,
     location: Optional[List[str]] = None,
     sublocation: Optional[List[str]] = None,
+    shelf: Optional[List[str]] = None,
+    self_location: Optional[List[str]] = None,
     rfid: Optional[List[str]] = None,
     set_code: Optional[List[str]] = None,
     cent_sz: Optional[List[str]] = None,
@@ -80,7 +82,11 @@ def apply_filters_and_paginate(
         filtered_df = filtered_df[filtered_df[COL_SET_CODE].isin(set_code)]
     if cent_sz:
         filtered_df = filtered_df[filtered_df[COL_CENT_SZ].isin(cent_sz)]
-
+    if shelf:
+        filtered_df = filtered_df[filtered_df[COL_SHELF].isin(shelf)]
+    if self_location:
+        filtered_df = filtered_df[filtered_df[COL_SELF_LOCATION].isin(self_location)]
+        
     # 3. Min-Max Range Filters
     if min_gross_wt is not None:
         filtered_df = filtered_df[filtered_df[COL_GROSS_WT] >= min_gross_wt]
@@ -131,6 +137,8 @@ def apply_filters_and_paginate(
         "metal_kt": get_uniques(COL_METAL_KT),
         "location": get_uniques(COL_LOCATION),
         "sublocation": get_uniques(COL_SUBLOCATION),
+        "shelf": sorted(get_uniques(COL_SHELF), key=lambda x: int(x) if x.isdigit() else 999),
+        "self_location": get_uniques(COL_SELF_LOCATION),
         "rfid": get_uniques(COL_RFID),
         "set_code": get_uniques(COL_SET_CODE),
         "cent_sz": get_uniques(COL_CENT_SZ),

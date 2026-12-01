@@ -27,137 +27,148 @@ export default function RangeLayoutView({ onSelectTray }) {
     return (
       <div className="flex-1 flex items-center justify-center h-[calc(100vh-93px)] bg-slate-100/70">
         <div className="text-xs font-medium text-slate-500 animate-pulse">
-          Loading Showroom Range Matrix...
+          Loading Range room 35-Shelf Layout...
         </div>
       </div>
     );
   }
 
-  const { columns, rows, matrix } = layoutData;
+  // Map shelves by number for 5x7 showroom grid (Columns: 1-5, 6-10, ..., 31-35)
+  const shelfMap = Object.fromEntries((layoutData.shelves || []).map((s) => [s.shelf_no, s]));
+  const GRID_ROWS = [
+    [1, 6, 11, 16, 21, 26, 31],
+    [2, 7, 12, 17, 22, 27, 32],
+    [3, 8, 13, 18, 23, 28, 33],
+    [4, 9, 14, 19, 24, 29, 34],
+    [5, 10, 15, 20, 25, 30, 35],
+  ];
 
-  const handleCellClick = (col, row, origin) => {
-    const cell = matrix[col]?.[row]?.[origin];
-    if (!cell || cell.total_pcs === 0) return;
+  const MARKET_FILTERS = ['ALL', 'Basic', 'ROW', 'AUP', 'AUR', 'USM', 'EU FR', 'Color', 'R & D', 'Collection', 'MD - US', 'New PD'];
+
+  const handleRowClick = (shelfNo, slotData) => {
+    if (!slotData || slotData.total_pcs === 0) return;
     setSelectedCell({
-      column: col,
-      row: row,
-      origin: origin,
-      trays: cell.trays,
-      totalPcs: cell.total_pcs
+      shelfNo,
+      slot: slotData.slot,
+      color: slotData.color,
+      market: slotData.market,
+      category: slotData.category,
+      trayRange: slotData.tray_range,
+      trays: slotData.trays,
+      totalPcs: slotData.total_pcs,
     });
   };
 
+  const matchesFilter = (slotData) => {
+    if (originFilter === 'ALL') return true;
+    const hay = `${slotData.market} ${slotData.category}`.toLowerCase();
+    return hay.includes(originFilter.toLowerCase());
+  };
+
   return (
-    <div className="flex-1 overflow-x-auto overflow-y-auto h-[calc(100vh-93px)] p-5 bg-slate-100/70">
-      {/* Top Filter & Legend Bar */}
-      <div className="flex items-center justify-between mb-4 bg-white p-3 rounded-xl border border-slate-200/80 shadow-xs">
-        <div className="flex items-center gap-3">
+    <div className="flex-1 overflow-x-auto overflow-y-auto h-[calc(100vh-93px)] p-4 bg-slate-100/70">
+      {/* Top Filter Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-4 bg-white p-3 rounded-xl border border-slate-200/80 shadow-xs">
+        <div className="flex items-center gap-2.5">
           <Layers size={16} className="text-blue-600" />
-          <h2 className="text-sm font-bold text-slate-800 tracking-tight">
-            Market-Wise Range Shelves Layout
-          </h2>
-          <span className="text-xs text-slate-400">| 7 Columns × 5 Rows</span>
+          <h2 className="text-sm font-bold text-slate-800">Range room 35-Shelf Layout</h2>
+          <span className="text-xs text-slate-400">|</span>
         </div>
 
-        <div className="flex items-center gap-2 text-xs">
-          <span className="text-slate-500 font-medium">Show Origin:</span>
-          {['ALL', 'Mined', 'LGD'].map((opt) => (
+        <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+          {MARKET_FILTERS.map((tag) => (
             <button
-              key={opt}
-              onClick={() => setOriginFilter(opt)}
-              className={`px-3 py-1 rounded-md font-semibold transition-all ${
-                originFilter === opt
-                  ? 'bg-blue-600 text-white shadow-xs'
+              key={tag}
+              onClick={() => setOriginFilter(tag)}
+              className={`px-2.5 py-1 rounded-md font-semibold transition-all ${
+                originFilter === tag
+                  ? 'bg-slate-800 text-white shadow-2xs'
                   : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
               }`}
             >
-              {opt}
+              {tag}
             </button>
           ))}
         </div>
       </div>
 
-      {/* 7x5 Cabinet Table */}
-      <div className="min-w-[1100px] bg-white rounded-xl border border-slate-200/90 shadow-xs overflow-hidden">
-        <div className="grid grid-cols-[160px_repeat(7,1fr)] bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-700">
-          <div className="p-3 border-r border-slate-200 text-slate-400 uppercase tracking-wider text-[11px]">
-            Category / Shelf
-          </div>
-          {columns.map((col) => (
-            <div key={col} className="p-3 text-center border-r last:border-r-0 border-slate-200 truncate">
-              {col}
-            </div>
-          ))}
-        </div>
-
-        {/* Rows */}
-        {rows.map((rowName) => (
-          <div
-            key={rowName}
-            className="grid grid-cols-[160px_repeat(7,1fr)] border-b last:border-b-0 border-slate-200 text-xs"
-          >
-            {/* Row Label */}
-            <div className="p-3 bg-slate-50/60 border-r border-slate-200 font-bold text-slate-800 flex flex-col justify-center">
-              <span>{rowName}</span>
-              {rowName === 'Bangle/Bracelet/Necklace' && (
-                <span className="text-[10px] text-slate-400 font-normal">Rolls / Pouches</span>
-              )}
-            </div>
-
-            {/* Matrix Cells */}
-            {columns.map((colName) => {
-              const cellData = matrix[colName]?.[rowName] || {};
-              const mined = cellData['Mined'] || { total_pcs: 0, trays: [] };
-              const lgd = cellData['LGD'] || { total_pcs: 0, trays: [] };
+      {/* 5 Rows x 7 Columns = 35 Shelves */}
+      <div className="min-w-[1380px] space-y-3">
+        {GRID_ROWS.map((rowShelves, rIdx) => (
+          <div key={rIdx} className="grid grid-cols-7 gap-2.5">
+            {rowShelves.map((shelfNo) => {
+              const shelf = shelfMap[shelfNo];
+              if (!shelf) return null;
 
               return (
                 <div
-                  key={colName}
-                  className="p-1.5 border-r last:border-r-0 border-slate-200 flex flex-col gap-1.5 justify-center min-h-[90px]"
+                  key={shelfNo}
+                  className="bg-white rounded-xl border border-slate-200/90 shadow-2xs overflow-hidden flex flex-col"
                 >
-                  {/* Mined Compartment */}
-                  {(originFilter === 'ALL' || originFilter === 'Mined') && (
-                    <div
-                      onClick={() => handleCellClick(colName, rowName, 'Mined')}
-                      className={`p-1.5 rounded-md border text-[11px] transition-all ${
-                        mined.total_pcs > 0
-                          ? 'bg-slate-50 border-slate-200 hover:border-slate-400 hover:bg-slate-100 cursor-pointer shadow-2xs'
-                          : 'bg-white border-dashed border-slate-200 opacity-40 cursor-default'
-                      }`}
-                    >
-                      <div className="flex justify-between items-center text-slate-700 font-semibold">
-                        <span>Mined</span>
-                        <span className="font-mono text-[10px] bg-slate-200/80 px-1 rounded">
-                          {mined.trays.length}T
-                        </span>
-                      </div>
-                      <div className="text-[10px] text-slate-500 font-medium mt-0.5">
-                        {mined.total_pcs} pcs
-                      </div>
-                    </div>
-                  )}
+                  {/* Shelf Header */}
+                  <div className="px-2.5 py-1.5 bg-slate-800 text-white flex items-center justify-between">
+                    <span className="text-xs font-extrabold tracking-wide">SHELF {shelfNo}</span>
+                    <span className="text-[10px] font-mono bg-white/15 px-1.5 py-0.5 rounded">
+                      {shelf.total_pcs} pcs
+                    </span>
+                  </div>
 
-                  {/* LGD Compartment */}
-                  {(originFilter === 'ALL' || originFilter === 'LGD') && (
-                    <div
-                      onClick={() => handleCellClick(colName, rowName, 'LGD')}
-                      className={`p-1.5 rounded-md border text-[11px] transition-all ${
-                        lgd.total_pcs > 0
-                          ? 'bg-teal-50/70 border-teal-200 hover:border-teal-400 hover:bg-teal-100/70 cursor-pointer shadow-2xs'
-                          : 'bg-white border-dashed border-slate-200 opacity-40 cursor-default'
-                      }`}
-                    >
-                      <div className="flex justify-between items-center text-teal-900 font-semibold">
-                        <span>LGD</span>
-                        <span className="font-mono text-[10px] bg-teal-200/70 text-teal-800 px-1 rounded">
-                          {lgd.trays.length}T
-                        </span>
-                      </div>
-                      <div className="text-[10px] text-teal-700 font-medium mt-0.5">
-                        {lgd.total_pcs} pcs
-                      </div>
-                    </div>
-                  )}
+                  {/* Slots A, B, C, D */}
+                  <div className="p-1.5 space-y-1 flex-1">
+                    {['A', 'B', 'C', 'D'].map((slotKey) => {
+                      const s = shelf.slots[slotKey];
+                      const hasStock = s.total_pcs > 0;
+                      const isHighlighted = matchesFilter(s);
+
+                      return (
+                        <div
+                          key={slotKey}
+                          onClick={() => handleRowClick(shelfNo, s)}
+                          style={{ borderLeftColor: s.color, borderLeftWidth: '5px' }}
+                          className={`px-2 py-1 rounded border border-slate-200/80 transition-all text-[10px] ${
+                            hasStock
+                              ? 'cursor-pointer hover:shadow-xs hover:border-slate-400 bg-white'
+                              : 'opacity-45 bg-slate-50/60 cursor-default'
+                          } ${!isHighlighted ? 'opacity-20' : ''}`}
+                        >
+                          <div className="flex items-center justify-between gap-1">
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <span
+                                className="w-4 h-4 rounded-xs text-[9px] font-extrabold flex items-center justify-center shrink-0 text-slate-900 border border-black/10"
+                                style={{ backgroundColor: s.color }}
+                              >
+                                {slotKey}
+                              </span>
+                              <span className="font-bold text-slate-800 truncate">
+                                {s.market || '—'}
+                              </span>
+                            </div>
+
+                            <span
+                              className={`font-mono text-[9px] px-1 rounded shrink-0 ${
+                                hasStock
+                                  ? 'bg-blue-50 text-blue-700 font-bold'
+                                  : 'text-slate-400'
+                              }`}
+                            >
+                              {s.total_pcs}
+                            </span>
+                          </div>
+
+                          {(s.category || s.tray_range) && (
+                            <div className="flex items-center justify-between text-[9px] text-slate-500 mt-0.5 pl-5.5 gap-1">
+                              <span className="truncate">{s.category}</span>
+                              {s.tray_range && (
+                                <span className="text-slate-400 shrink-0 font-mono">
+                                  [{s.tray_range}]
+                                </span>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
               );
             })}
@@ -165,7 +176,7 @@ export default function RangeLayoutView({ onSelectTray }) {
         ))}
       </div>
 
-      {/* Slide-Over Drawer for Tray Inspection */}
+      {/* Slide-Over Drawer */}
       <TrayDrawer
         isOpen={Boolean(selectedCell)}
         onClose={() => setSelectedCell(null)}

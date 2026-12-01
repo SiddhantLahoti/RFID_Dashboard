@@ -6,54 +6,61 @@ export default function TrayDrawer({ isOpen, onClose, cellData, onSelectTray }) 
 
   if (!isOpen || !cellData) return null;
 
-  const { column, row, origin, trays, totalPcs } = cellData;
+  const { shelfNo, slot, color, market, category, trayRange, trays, totalPcs } = cellData;
   const filteredTrays = (trays || []).filter((t) =>
     t.location.toLowerCase().includes(traySearch.toLowerCase())
   );
 
   return (
     <div className="fixed inset-0 z-50 overflow-hidden flex justify-end">
-      {/* Backdrop */}
-      <div
-        className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs transition-opacity"
-        onClick={onClose}
-      />
+      <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs" onClick={onClose} />
 
-      {/* Drawer Body */}
       <div className="relative w-full max-w-md bg-white h-full shadow-2xl flex flex-col z-10 border-l border-slate-200">
         {/* Header */}
-        <div className="p-4 border-b border-slate-100 flex items-start justify-between bg-slate-50">
-          <div>
-            <div className="flex items-center gap-2 mb-1">
-              <span
-                className={`text-[10px] font-bold px-2 py-0.5 rounded tracking-wide ${
-                  origin === 'LGD' ? 'bg-teal-100 text-teal-800' : 'bg-slate-200 text-slate-800'
-                }`}
-              >
-                {origin}
-              </span>
-              <span className="text-xs font-semibold text-slate-500 uppercase">{column}</span>
+        <div className="p-4 border-b border-slate-100 bg-slate-50">
+          <div className="flex items-start justify-between">
+            <div>
+              <div className="flex items-center gap-2 mb-1">
+                <span
+                  className="text-[11px] font-bold px-2 py-0.5 rounded text-slate-900 border border-black/10"
+                  style={{ backgroundColor: color }}
+                >
+                  Shelf {shelfNo} • Row {slot}
+                </span>
+                {market && (
+                  <span className="text-xs font-bold text-slate-600 uppercase">{market}</span>
+                )}
+              </div>
+              <h2 className="text-base font-bold text-slate-900">
+                {category || 'Unassigned Slot'}
+                {trayRange && <span className="text-xs font-normal text-slate-500 ml-2">({trayRange})</span>}
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                {trays.length} Trays • {totalPcs} Total Designs
+              </p>
             </div>
-            <h2 className="text-base font-bold text-slate-900">{row}</h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              {trays.length} Trays • {totalPcs} Total Designs
-            </p>
+            <button onClick={onClose} className="p-1 rounded-md text-slate-400 hover:text-slate-600 hover:bg-slate-200">
+              <X size={18} />
+            </button>
           </div>
+
+          {/* Bulk View Button */}
           <button
-            onClick={onClose}
-            className="p-1 rounded-md text-slate-400 hover:text-slate-600 hover:bg-slate-200 transition-colors"
+            onClick={() => onSelectTray(shelfNo, slot, null)}
+            className="mt-3 w-full py-1.5 px-3 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-md transition-colors flex items-center justify-center gap-1.5"
           >
-            <X size={18} />
+            <span>View All {totalPcs} Designs in Shelf {shelfNo}-{slot}</span>
+            <ExternalLink size={12} />
           </button>
         </div>
 
-        {/* Tray Filter Input */}
+        {/* Tray Search */}
         <div className="p-3 border-b border-slate-100 bg-white">
           <div className="relative">
             <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
             <input
               type="text"
-              placeholder="Search tray code (e.g. AUP-BN-03)..."
+              placeholder="Search tray code..."
               value={traySearch}
               onChange={(e) => setTraySearch(e.target.value)}
               className="w-full pl-8 pr-3 py-1.5 bg-slate-50 border border-slate-200 rounded-md text-xs focus:ring-1 focus:ring-blue-500 focus:outline-none"
@@ -64,29 +71,26 @@ export default function TrayDrawer({ isOpen, onClose, cellData, onSelectTray }) 
         {/* Tray List */}
         <div className="flex-1 overflow-y-auto p-3 space-y-2">
           {filteredTrays.length === 0 ? (
-            <div className="text-center py-12 text-slate-400 text-xs">
-              No matching trays in this shelf
-            </div>
+            <div className="text-center py-12 text-slate-400 text-xs">No matching trays in this row</div>
           ) : (
             filteredTrays.map((t) => (
               <div
                 key={t.location}
-                onClick={() => onSelectTray(t.location)}
+                onClick={() => onSelectTray(shelfNo, slot, t.location)}
                 className="group p-3 border border-slate-200 rounded-lg hover:border-blue-400 hover:shadow-xs transition-all cursor-pointer flex items-center justify-between bg-white"
               >
                 <div className="flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-md bg-slate-100 flex items-center justify-center text-slate-500 group-hover:bg-blue-50 group-hover:text-blue-600 transition-colors">
+                  <div className="w-8 h-8 rounded-md bg-slate-100 flex items-center justify-center text-slate-500 group-hover:bg-blue-50 group-hover:text-blue-600">
                     <Box size={16} />
                   </div>
                   <div>
-                    <div className="text-xs font-bold text-slate-800 group-hover:text-blue-600 transition-colors font-mono">
+                    <div className="text-xs font-bold text-slate-800 group-hover:text-blue-600 font-mono">
                       {t.location}
                     </div>
                     <div className="text-[11px] text-slate-400">{t.count} items stored</div>
                   </div>
                 </div>
-
-                <div className="flex items-center gap-1 text-[11px] font-medium text-blue-600 opacity-0 group-hover:opacity-100 transition-opacity">
+                <div className="flex items-center gap-1 text-[11px] font-medium text-blue-600 opacity-0 group-hover:opacity-100">
                   <span>View Designs</span>
                   <ExternalLink size={12} />
                 </div>

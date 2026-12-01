@@ -25,7 +25,7 @@ export async function fetchProducts(filters, page = 1, pageSize = 24) {
   const multiKeys = [
     'bag_no', 'so_no', 'customer', 'design_no', 'description',
     'dia_qlty', 'metal_kt', 'location', 'sublocation', 'rfid',
-    'set_code', 'cent_sz'
+    'set_code', 'cent_sz' , 'shelf', 'self_location'
   ];
 
   multiKeys.forEach((key) => {

@@ -3,9 +3,9 @@ import os
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
 # Excel File Configuration
-EXCEL_FILE = os.path.join(BASE_DIR, "RANGE STOCK RFID - 23-07-26.xlsx")
+EXCEL_FILE = os.path.join(BASE_DIR, "RFID FINAL FILE - Updated.xlsx")
 EXCEL_SHEET_NAME = "DETAILS"
-EXCEL_SKIP_ROWS = 5  # Row 6 in Excel contains the actual table headers
+EXCEL_SKIP_ROWS = 4  # Row 5 contains the actual headers
 
 # Image Folders (Set your actual mounted drive paths)
 PRIMARY_IMG_DIR = r"Y:\\"       # 500x500 primary renders
@@ -33,3 +33,5 @@ COL_CENT_SZ = "Cent Sz"         # Col P
 # Location Columns
 COL_SUBLOCATION = "sublocation."# Col Q
 COL_LOCATION = "LOCATION"       # Col S
+COL_SHELF = "SHELF"                 # Col W (1 to 35)
+COL_SELF_LOCATION = "SELF LOCATION" # Col X (A, B, C, D)

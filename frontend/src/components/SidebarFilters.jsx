@@ -24,32 +24,7 @@ export default function SidebarFilters({
         </button>
       </div>
 
-      {/* Image Source Mode Buttons (500x500 vs Sketch vs All) */}
-      <div>
-        <label className="block text-[11px] font-semibold text-slate-700 uppercase tracking-wider mb-1.5">
-          IMAGE SOURCE
-        </label>
-        <div className="grid grid-cols-4 gap-1 p-0.5 bg-slate-100 rounded-md text-[11px] font-medium text-slate-600">
-          {[
-            { id: 'all', label: 'All' },
-            { id: 'primary', label: '500x500' },
-            { id: 'secondary', label: 'Sketch' },
-            { id: 'none', label: 'Missing' },
-          ].map((mode) => (
-            <button
-              key={mode.id}
-              onClick={() => onFilterChange('image_source', mode.id)}
-              className={`py-1 rounded text-center transition-all ${
-                (activeFilters.image_source || 'all') === mode.id
-                  ? 'bg-blue-600 text-white shadow-xs font-semibold'
-                  : 'hover:text-slate-900'
-              }`}
-            >
-              {mode.label}
-            </button>
-          ))}
-        </div>
-      </div>
+      
 
       {/* Dropdown Filters */}
       <div className="space-y-3 pt-1">
@@ -100,6 +75,23 @@ export default function SidebarFilters({
           onChange={(val) => onFilterChange('sublocation', val)}
           placeholder="Select sub-location..."
         />
+
+        <MultiSelect
+          label="Shelf (Col W)"
+          options={dropdowns.shelf || []}
+          selected={activeFilters.shelf || []}
+          onChange={(val) => onFilterChange('shelf', val)}
+          placeholder="Select shelf (1–35)..."
+        />
+
+        <MultiSelect
+          label="Slot / Self Location (Col X)"
+          options={dropdowns.self_location || []}
+          selected={activeFilters.self_location || []}
+          onChange={(val) => onFilterChange('self_location', val)}
+          placeholder="Select slot (A–D)..."
+        />
+
 
         <MultiSelect
           label="Set Code (Col O)"
@@ -180,6 +172,34 @@ export default function SidebarFilters({
           onMaxChange={(val) => onFilterChange('max_center_wt', val)}
         />
       </div>
+
+      {/* Image Source Mode Buttons (500x500 vs Sketch vs All) */}
+      <div>
+        <label className="block text-[11px] font-semibold text-slate-700 uppercase tracking-wider mb-1.5">
+          IMAGE SOURCE
+        </label>
+        <div className="grid grid-cols-4 gap-1 p-0.5 bg-slate-100 rounded-md text-[11px] font-medium text-slate-600">
+          {[
+            { id: 'all', label: 'All' },
+            { id: 'primary', label: '500x500' },
+            { id: 'secondary', label: 'Sketch' },
+            { id: 'none', label: 'Missing' },
+          ].map((mode) => (
+            <button
+              key={mode.id}
+              onClick={() => onFilterChange('image_source', mode.id)}
+              className={`py-1 rounded text-center transition-all ${
+                (activeFilters.image_source || 'all') === mode.id
+                  ? 'bg-blue-600 text-white shadow-xs font-semibold'
+                  : 'hover:text-slate-900'
+              }`}
+            >
+              {mode.label}
+            </button>
+          ))}
+        </div>
+      </div>
+      
     </aside>
   );
 }

@@ -13,7 +13,8 @@ export default function ProductGrid({
   onPageSizeChange
 }) {
   return (
-<main className="flex-1 overflow-y-auto h-[calc(100vh-93px)] pr-1">      {/* Top Bar: Count & Per-Page Controls */}
+<main className="flex-1 overflow-y-auto h-[calc(100vh-93px)] pr-1">     
+   {/* Top Bar: Count & Per-Page Controls */}
       <div className="flex items-center justify-between mb-4">
         <div className="text-sm text-slate-600 font-medium">
           Showing <span className="font-bold text-slate-900">{totalItems.toLocaleString()}</span> items

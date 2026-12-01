@@ -30,6 +30,8 @@ export default function App() {
     metal_kt: [],
     location: [],
     sublocation: [],
+    shelf: [],
+    self_location: [],
     rfid: [],
     set_code: [],
     min_gross_wt: '',
@@ -106,6 +108,8 @@ export default function App() {
       metal_kt: [],
       location: [],
       sublocation: [],
+      shelf: [],
+      self_location: [],
       rfid: [],
       set_code: [],
       min_gross_wt: '',
@@ -133,16 +137,16 @@ export default function App() {
     }
   };
 
-  const handleSelectTrayFromLayout = (trayLocation) => {
-  // 1. Set the location filter to this specific tray
-  setFilters((prev) => ({
-    ...prev,
-    location: [trayLocation]
-  }));
-  setPage(1);
-  // 2. Switch tab to Explore Designs view
-  setActiveTab('designs');
-};
+  const handleSelectTrayFromLayout = (shelfNo, slotKey, trayLocation = null) => {
+    setFilters((prev) => ({
+      ...prev,
+      shelf: [String(shelfNo)],
+      self_location: [slotKey],
+      location: trayLocation ? [trayLocation] : []
+    }));
+    setPage(1);
+    setActiveTab('designs');
+  };
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col">
@@ -166,6 +170,8 @@ export default function App() {
             />
             <ProductGrid
               products={products}
+              activeFilters={filters}
+              onFilterChange={handleFilterChange}
               totalItems={totalItems}
               currentPage={page}
               totalPages={totalPages}
