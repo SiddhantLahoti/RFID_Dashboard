@@ -23,8 +23,9 @@ export default function MultiSelect({
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  const filteredOptions = options.filter(opt =>
-    String(opt).toLowerCase().includes(search.toLowerCase())
+  const mergedOptions = Array.from(new Set([...selected.map(String), ...options.map(String)]));
+  const filteredOptions = mergedOptions.filter(opt =>
+    opt.toLowerCase().includes(search.toLowerCase())
   );
 
   const toggleOption = (opt) => {

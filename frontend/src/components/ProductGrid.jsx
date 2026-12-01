@@ -17,7 +17,7 @@ export default function ProductGrid({
    {/* Top Bar: Count & Per-Page Controls */}
       <div className="flex items-center justify-between mb-4">
         <div className="text-sm text-slate-600 font-medium">
-          Showing <span className="font-bold text-slate-900">{totalItems.toLocaleString()}</span> items
+          
         </div>
 
         <div className="flex items-center gap-2 text-xs">

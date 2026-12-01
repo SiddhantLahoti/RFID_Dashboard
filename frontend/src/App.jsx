@@ -4,6 +4,31 @@ import SidebarFilters from './components/SidebarFilters';
 import ProductGrid from './components/ProductGrid';
 import { fetchServerStatus, fetchFilterOptions, fetchProducts } from './api/stockApi';
 import RangeLayoutView from './components/RangeLayoutView';
+const INITIAL_FILTERS = {
+  search: '',
+  image_source: 'all',
+  bag_no: [],
+  so_no: [],
+  customer: [],
+  design_no: [],
+  description: [],
+  dia_qlty: [],
+  metal_kt: [],
+  location: [],
+  sublocation: [],
+  shelf: [],
+  self_location: [],
+  rfid: [],
+  set_code: [],
+  min_gross_wt: '',
+  max_gross_wt: '',
+  min_net_wt: '',
+  max_net_wt: '',
+  min_dia_wt: '',
+  max_dia_wt: '',
+  min_center_wt: '',
+  max_center_wt: ''
+};
 
 export default function App() {
   const [syncStatus, setSyncStatus] = useState(null);
@@ -18,31 +43,9 @@ export default function App() {
   const [totalPages, setTotalPages] = useState(1);
 
   // Active Filters State
-  const [filters, setFilters] = useState({
-    search: '',
-    image_source: 'all',
-    bag_no: [],
-    so_no: [],
-    customer: [],
-    design_no: [],
-    description: [],
-    dia_qlty: [],
-    metal_kt: [],
-    location: [],
-    sublocation: [],
-    shelf: [],
-    self_location: [],
-    rfid: [],
-    set_code: [],
-    min_gross_wt: '',
-    max_gross_wt: '',
-    min_net_wt: '',
-    max_net_wt: '',
-    min_dia_wt: '',
-    max_dia_wt: '',
-    min_center_wt: '',
-    max_center_wt: ''
-  });
+  const [draftFilters, setDraftFilters] = useState(INITIAL_FILTERS);
+  const [appliedFilters, setAppliedFilters] = useState(INITIAL_FILTERS);
+  const hasUnappliedChanges = JSON.stringify(draftFilters) !== JSON.stringify(appliedFilters);
 
   // 1. Initial Load: Check server health and get filter options
   useEffect(() => {
@@ -63,12 +66,11 @@ export default function App() {
   const loadData = useCallback(async () => {
     setIsLoading(true);
     try {
-      const data = await fetchProducts(filters, page, pageSize);
+      const data = await fetchProducts(appliedFilters, page, pageSize);
       setProducts(data.items || []);
       setTotalItems(data.total_items || 0);
       setTotalPages(data.total_pages || 1);
 
-      // Dynamically update dropdown options to match Excel cascading behaviour
       if (data.available_options) {
         setFilterOptions(prev => ({
           ...prev,
@@ -80,48 +82,39 @@ export default function App() {
     } finally {
       setIsLoading(false);
     }
-  }, [filters, page, pageSize]);
+  }, [appliedFilters, page, pageSize]);
 
   useEffect(() => {
-    const handler = setTimeout(() => {
-      loadData();
-    }, 250);
-    return () => clearTimeout(handler);
+    loadData();
   }, [loadData]);
 
   // Handlers
   const handleFilterChange = (key, value) => {
-    setFilters((prev) => ({ ...prev, [key]: value }));
-    setPage(1); // Reset to first page whenever filter changes
+    setDraftFilters((prev) => ({ ...prev, [key]: value }));
+  };
+
+  const handleApplyFilters = () => {
+    setAppliedFilters(draftFilters);
+    setPage(1);
   };
 
   const handleResetFilters = () => {
-    setFilters({
-      search: '',
-      image_source: 'all',
-      bag_no: [],
-      so_no: [],
-      customer: [],
-      design_no: [],
-      description: [],
-      dia_qlty: [],
-      metal_kt: [],
-      location: [],
-      sublocation: [],
-      shelf: [],
-      self_location: [],
-      rfid: [],
-      set_code: [],
-      min_gross_wt: '',
-      max_gross_wt: '',
-      min_net_wt: '',
-      max_net_wt: '',
-      min_dia_wt: '',
-      max_dia_wt: '',
-      min_center_wt: '',
-      max_center_wt: ''
-    });
+    setDraftFilters(INITIAL_FILTERS);
+    setAppliedFilters(INITIAL_FILTERS);
     setPage(1);
+  };
+
+  const handleSelectTrayFromLayout = (shelfNo, slotKey, trayLocation = null) => {
+    const updated = {
+      ...draftFilters,
+      shelf: [String(shelfNo)],
+      self_location: [slotKey],
+      location: trayLocation ? [trayLocation] : []
+    };
+    setDraftFilters(updated);
+    setAppliedFilters(updated);
+    setPage(1);
+    setActiveTab('designs');
   };
 
   const handleForceRefresh = async () => {
@@ -137,22 +130,13 @@ export default function App() {
     }
   };
 
-  const handleSelectTrayFromLayout = (shelfNo, slotKey, trayLocation = null) => {
-    setFilters((prev) => ({
-      ...prev,
-      shelf: [String(shelfNo)],
-      self_location: [slotKey],
-      location: trayLocation ? [trayLocation] : []
-    }));
-    setPage(1);
-    setActiveTab('designs');
-  };
-
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col">
       <Header
-        search={filters.search}
+        search={draftFilters.search}
         onSearchChange={(val) => handleFilterChange('search', val)}
+        onSearchSubmit={handleApplyFilters}
+        totalItems={totalItems}
         syncStatus={syncStatus}
         onRefresh={handleForceRefresh}
         activeTab={activeTab}
@@ -164,14 +148,15 @@ export default function App() {
           <>
             <SidebarFilters
               filterOptions={filterOptions}
-              activeFilters={filters}
+              activeFilters={draftFilters}
               onFilterChange={handleFilterChange}
+              onApply={handleApplyFilters}
               onReset={handleResetFilters}
+              hasChanges={hasUnappliedChanges}
             />
+
             <ProductGrid
               products={products}
-              activeFilters={filters}
-              onFilterChange={handleFilterChange}
               totalItems={totalItems}
               currentPage={page}
               totalPages={totalPages}

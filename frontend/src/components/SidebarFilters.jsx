@@ -7,20 +7,37 @@ export default function SidebarFilters({
   filterOptions,
   activeFilters,
   onFilterChange,
-  onReset
+  onApply,
+  onReset,
+  hasChanges
 }) {
   const dropdowns = filterOptions?.dropdowns || {};
 
   return (
-    <aside className="w-72 shrink-0 bg-white rounded-xl border border-slate-200/80 p-4 space-y-4 overflow-y-auto h-[calc(100vh-93px)] shadow-xs select-none">      {/* Header & Reset */}
-      <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-        <span className="text-xs font-bold uppercase tracking-wider text-slate-600">FILTERS</span>
+    <aside className="w-72 shrink-0 bg-white rounded-xl border border-slate-200/80 px-4 pb-4 space-y-4 overflow-y-auto h-[calc(100vh-93px)] shadow-xs select-none">
+      {/* Sticky Header with Apply & Reset */}
+      <div className="sticky top-0 z-20 bg-white pt-3 pb-2.5 -mx-4 px-4 border-b border-slate-200/80 space-y-2">
+        <div className="flex items-center justify-between">
+          <span className="text-xs font-bold uppercase tracking-wider text-slate-600">FILTERS</span>
+          <button
+            onClick={onReset}
+            className="text-xs text-slate-500 hover:text-red-600 font-medium flex items-center gap-1 transition-colors"
+          >
+            <RotateCcw size={12} />
+            Reset All
+          </button>
+        </div>
+
         <button
-          onClick={onReset}
-          className="text-xs text-blue-600 hover:text-blue-800 font-medium flex items-center gap-1"
+          type="button"
+          onClick={onApply}
+          className={`w-full py-2 px-3 rounded-lg text-xs font-bold tracking-wide transition-all shadow-xs cursor-pointer ${
+            hasChanges
+              ? 'bg-blue-600 hover:bg-blue-700 text-white ring-2 ring-blue-300'
+              : 'bg-slate-800 hover:bg-slate-900 text-white'
+          }`}
         >
-          <RotateCcw size={12} />
-          Reset All
+          {hasChanges ? 'Apply Filters •' : 'Apply Filters'}
         </button>
       </div>
 
@@ -199,7 +216,7 @@ export default function SidebarFilters({
           ))}
         </div>
       </div>
-      
+
     </aside>
   );
 }
