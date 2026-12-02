@@ -1,11 +1,12 @@
 import os
 import threading
+import time
 from typing import Optional, List
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, Query, HTTPException
 from fastapi.responses import Response, FileResponse
 from fastapi.staticfiles import StaticFiles
-
+from datetime import datetime , timedelta 
 from data_loader import load_data, get_filter_options , get_range_layout_matrix
 from filters import apply_filters_and_paginate
 from image_service import (
@@ -26,28 +27,43 @@ sync_status = {
     "images": 0
 }
 
-def background_initial_sync():
+def run_full_sync(force_excel: bool = False):
     global sync_status
     try:
         sync_status["step"] = "Indexing jewelry image directories..."
         index_image_directories()
         sync_status["images"] = len(_primary_index) + len(_fallback_index)
 
-        sync_status["step"] = "Reading and indexing Excel file..."
-        df = load_data(force_reload=True)
+        sync_status["step"] = "Syncing Excel & SQLite database..."
+        df = load_data(force_reload=force_excel)
         sync_status["records"] = len(df)
 
         sync_status["step"] = "Ready"
         sync_status["is_ready"] = True
-        print("[INFO] Background initial sync complete. Server ready.")
+        print(f"[INFO] Sync complete ({len(df):,} records). Server ready.")
     except Exception as e:
         sync_status["step"] = f"Error: {e}"
-        print(f"[ERROR] Initial sync failed: {e}")
+        print(f"[ERROR] Sync failed: {e}")
+
+
+def daily_2am_scheduler():
+    """Sleeps until 2:00 AM every day, then refreshes images, Excel, and SQLite DB."""
+    while True:
+        now = datetime.now()
+        next_run = now.replace(hour=2, minute=0, second=0, microsecond=0)
+        if next_run <= now:
+            next_run += timedelta(days=1)
+        wait_seconds = (next_run - now).total_seconds()
+        print(f"[INFO] Next automatic 2:00 AM DB rebuild scheduled in {wait_seconds / 3600:.2f} hrs.")
+        time.sleep(wait_seconds)
+        print("[INFO] 2:00 AM scheduled sync triggered...")
+        run_full_sync(force_excel=True)
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    t = threading.Thread(target=background_initial_sync, daemon=True)
-    t.start()
+    threading.Thread(target=run_full_sync, kwargs={"force_excel": False}, daemon=True).start()
+    threading.Thread(target=daily_2am_scheduler, daemon=True).start()
     yield
 
 app = FastAPI(title="RFID Range Stock Dashboard", lifespan=lifespan)
@@ -116,9 +132,8 @@ def api_get_products(
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=24, ge=12, le=96)
 ):
-    df = load_data()
+    load_data()
     return apply_filters_and_paginate(
-        df=df,
         search_query=search,
         image_source=image_source,
         bag_no=bag_no,
@@ -146,11 +161,12 @@ def api_get_products(
         page=page,
         page_size=page_size
     )
-
+    
+    
 @app.post("/api/refresh")
 def api_force_refresh():
-    df = load_data(force_reload=True)
-    return {"status": "success", "total_records": len(df)}
+    run_full_sync(force_excel=True)
+    return {"status": "success", "total_records": sync_status["records"]}
 
 
 @app.get("/api/range-layout")

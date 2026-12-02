@@ -18,7 +18,7 @@ cd ..
 echo ========================================================
 echo  [2/3] Launching Web Browser on Port 8003...
 echo ========================================================
-start "" cmd /c "timeout /t 2 >nul && start http://127.0.0.1:8003"
+start "" cmd /c "timeout /t 2 >nul 
 
 echo ========================================================
 echo  [3/3] Starting FastAPI Backend on Port 8003...

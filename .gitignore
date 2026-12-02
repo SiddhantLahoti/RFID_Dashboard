@@ -14,6 +14,7 @@ env/
 *.xlsm
 *.xls
 *.csv
+rfid_cache.db
 
 # Streamlit runtime & cache
 .streamlit/secrets.toml

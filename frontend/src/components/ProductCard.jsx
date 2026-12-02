@@ -16,6 +16,7 @@ export default function ProductCard({ item }) {
   const sublocation = item["sublocation."] || "-";
   const shelf = item["SHELF"] || "-";
   const selfLocation = item["SELF LOCATION"] || "-";
+  const locationCount = item["location_count"] || 0;
   const grossWt = item["GROSSWT"] || 0;
   const netWt = item["NETWT"] || 0;
   const diaWt = item["DIA WT."] || 0;
@@ -115,7 +116,7 @@ export default function ProductCard({ item }) {
           </span>
         )}
         <span className="bg-slate-50 text-slate-600 border border-slate-200/60 px-2 py-0.5 rounded truncate">
-          Loc: {location}
+          Loc: {location}{location !== "-" && locationCount > 0 ? ` (${locationCount})` : ""}
         </span>
       </div>
 

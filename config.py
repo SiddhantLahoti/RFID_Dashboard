@@ -1,6 +1,7 @@
 import os
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+DB_FILE = os.path.join(BASE_DIR, "rfid_cache.db")
 
 # Excel File Configuration
 EXCEL_FILE = os.path.join(BASE_DIR, "RFID FINAL FILE - Updated.xlsx")

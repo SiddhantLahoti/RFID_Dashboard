@@ -1,12 +1,14 @@
 import os
+import json
+import sqlite3
 import pandas as pd
 from threading import Lock
 from config import (
-    EXCEL_FILE, EXCEL_SHEET_NAME, EXCEL_SKIP_ROWS,
+    EXCEL_FILE, EXCEL_SHEET_NAME, EXCEL_SKIP_ROWS, DB_FILE,
     COL_RFID, COL_BAG_NO, COL_SO_NO, COL_CUSTOMER, COL_DESIGN_NO,
     COL_DESCRIPTION, COL_DIA_QLTY, COL_METAL_KT,
     COL_GROSS_WT, COL_NET_WT, COL_DIA_WT, COL_CENTER_WT,
-    COL_SET_CODE, COL_CENT_SZ, COL_SUBLOCATION, COL_LOCATION , COL_SHELF , COL_SELF_LOCATION
+    COL_SET_CODE, COL_CENT_SZ, COL_SUBLOCATION, COL_LOCATION, COL_SHELF, COL_SELF_LOCATION
 )
 from image_service import get_image_source_for_style
 import re
@@ -55,6 +57,7 @@ SHELF_LAYOUT_BLUEPRINT = {
 
 _df_cache = None
 _filter_options_cache = {}
+_range_layout_cache = None
 _last_mtime = 0
 _lock = Lock()
 
@@ -75,109 +78,15 @@ def clean_numeric(series: pd.Series) -> pd.Series:
     )
     return pd.to_numeric(cleaned, errors="coerce").fillna(0.0)
 
-def load_data(force_reload: bool = False) -> pd.DataFrame:
-    global _df_cache, _filter_options_cache, _last_mtime
-
-    with _lock:
-        mtime = os.path.getmtime(EXCEL_FILE) if os.path.exists(EXCEL_FILE) else 0
-        needs_reload = _df_cache is None or force_reload or (_last_mtime != mtime)
-
-        if needs_reload:
-            print(f"[INFO] Loading Excel: {EXCEL_FILE} (Sheet: {EXCEL_SHEET_NAME})...")
-            df = pd.read_excel(
-                EXCEL_FILE,
-                sheet_name=EXCEL_SHEET_NAME,
-                skiprows=EXCEL_SKIP_ROWS
-            )
-
-            # 1. Clean String Columns
-            str_cols = [
-                COL_RFID, COL_BAG_NO, COL_SO_NO, COL_CUSTOMER,
-                COL_DESIGN_NO, COL_DESCRIPTION, COL_DIA_QLTY,
-                COL_METAL_KT, COL_SET_CODE, COL_CENT_SZ,
-                COL_SUBLOCATION, COL_LOCATION
-            ]
-            for col in str_cols:
-                if col in df.columns:
-                    df[col] = df[col].apply(clean_str)
-
-            # Normalize Col W (SHELF: 1..35) and Col X (SELF LOCATION: A..D)
-            df[COL_SHELF] = (
-                pd.to_numeric(df[COL_SHELF], errors="coerce")
-                .dropna()
-                .astype(int)
-                .astype(str)
-                .reindex(df.index, fill_value="")
-            )
-            df[COL_SELF_LOCATION] = df[COL_SELF_LOCATION].apply(clean_str).str.upper()
-
-            # Normalize RFID and Bag/SO codes as clear text strings
-            df[COL_RFID] = df[COL_RFID].astype(str).str.strip()
-            df = df[df[COL_RFID] != ""].drop_duplicates(subset=[COL_RFID]).copy()
-
-            # 2. Clean Numeric Columns (K to N)
-            df[COL_GROSS_WT] = clean_numeric(df[COL_GROSS_WT])
-            df[COL_NET_WT] = clean_numeric(df[COL_NET_WT])
-            df[COL_DIA_WT] = clean_numeric(df[COL_DIA_WT])
-            df[COL_CENTER_WT] = clean_numeric(df[COL_CENTER_WT])
-
-            # 3. Tag image availability
-            print("[INFO] Tagging image source availability for designs...")
-            df["image_source"] = df[COL_DESIGN_NO].apply(get_image_source_for_style)
-
-            _df_cache = df
-            _last_mtime = mtime
-
-            # 4. Generate Filter Metadata & Min-Max Bounds
-            def get_uniques(col_name):
-                if col_name not in df.columns:
-                    return []
-                return sorted([x for x in df[col_name].unique() if x])
-
-            _filter_options_cache = {
-                "dropdowns": {
-                    "bag_no": get_uniques(COL_BAG_NO),
-                    "so_no": get_uniques(COL_SO_NO),
-                    "customer": get_uniques(COL_CUSTOMER),
-                    "design_no": get_uniques(COL_DESIGN_NO),
-                    "description": get_uniques(COL_DESCRIPTION),
-                    "dia_qlty": get_uniques(COL_DIA_QLTY),
-                    "metal_kt": get_uniques(COL_METAL_KT),
-                    "location": get_uniques(COL_LOCATION),
-                    "sublocation": get_uniques(COL_SUBLOCATION),
-                    "shelf": sorted(get_uniques(COL_SHELF), key=lambda x: int(x) if x.isdigit() else 999),
-                    "self_location": get_uniques(COL_SELF_LOCATION),
-                    "rfid": get_uniques(COL_RFID),
-                    "set_code": get_uniques(COL_SET_CODE),
-                    "cent_sz": get_uniques(COL_CENT_SZ),
-                },
-                "ranges": {
-                    "min_gross_wt": float(df[COL_GROSS_WT].min()),
-                    "max_gross_wt": float(df[COL_GROSS_WT].max()),
-                    "min_net_wt": float(df[COL_NET_WT].min()),
-                    "max_net_wt": float(df[COL_NET_WT].max()),
-                    "min_dia_wt": float(df[COL_DIA_WT].min()),
-                    "max_dia_wt": float(df[COL_DIA_WT].max()),
-                    "min_center_wt": float(df[COL_CENTER_WT].min()),
-                    "max_center_wt": float(df[COL_CENTER_WT].max()),
-                }
-            }
-            print(f"[INFO] Engine ready: Loaded {len(df):,} items.")
-
-    return _df_cache
-
 def get_filter_options() -> dict:
     global _filter_options_cache
     if not _filter_options_cache:
         load_data()
     return _filter_options_cache
 
-def get_range_layout_matrix() -> dict:
-    """Aggregates item and tray counts across all 35 shelves and their A/B/C/D slots."""
-    df = load_data()
+def _build_range_layout_from_df(df: pd.DataFrame) -> dict:
+    """Builds the 35-shelf A/B/C/D layout summary from the DataFrame."""
     shelves = []
-
-    # Pre-group by (SHELF, SELF LOCATION, LOCATION) for fast lookup
     valid_df = df[df[COL_SHELF] != ""]
     grouped = valid_df.groupby([COL_SHELF, COL_SELF_LOCATION, COL_LOCATION]).size().reset_index(name="count")
 
@@ -215,3 +124,134 @@ def get_range_layout_matrix() -> dict:
         })
 
     return {"shelves": shelves}
+
+
+def load_data(force_reload: bool = False) -> pd.DataFrame:
+    global _df_cache, _filter_options_cache, _range_layout_cache, _last_mtime
+
+    with _lock:
+        stat = os.stat(EXCEL_FILE) if os.path.exists(EXCEL_FILE) else None
+        mtime = stat.st_mtime if stat else 0
+        fsize = stat.st_size if stat else 0
+        sig = f"{mtime}:{fsize}"
+
+        if _df_cache is not None and not force_reload and _last_mtime == sig:
+            return _df_cache
+
+        # 1. Try loading from SQLite cache if Excel signature matches
+        if not force_reload and os.path.exists(DB_FILE):
+            try:
+                with sqlite3.connect(DB_FILE) as conn:
+                    meta = dict(conn.execute("SELECT key, value FROM meta").fetchall())
+                    if meta.get("excel_sig") == sig:
+                        df = pd.read_sql_query("SELECT * FROM items", conn)
+                        _filter_options_cache = json.loads(meta["filter_options"])
+                        _range_layout_cache = json.loads(meta["range_layout"])
+                        _df_cache = df
+                        _last_mtime = sig
+                        print(f"[INFO] Loaded {len(df):,} items instantaneously from SQLite cache.")
+                        return _df_cache
+            except Exception as e:
+                print(f"[WARNING] SQLite cache miss/corrupt ({e}), rebuilding from Excel...")
+
+        # 2. Parse Excel and rebuild SQLite cache
+        print(f"[INFO] Parsing Excel & rebuilding SQLite DB: {EXCEL_FILE}...")
+        df = pd.read_excel(EXCEL_FILE, sheet_name=EXCEL_SHEET_NAME, skiprows=EXCEL_SKIP_ROWS)
+
+        str_cols = [
+            COL_RFID, COL_BAG_NO, COL_SO_NO, COL_CUSTOMER,
+            COL_DESIGN_NO, COL_DESCRIPTION, COL_DIA_QLTY,
+            COL_METAL_KT, COL_SET_CODE, COL_CENT_SZ,
+            COL_SUBLOCATION, COL_LOCATION
+        ]
+        for col in str_cols:
+            if col in df.columns:
+                df[col] = df[col].apply(clean_str)
+
+        df[COL_SHELF] = (
+            pd.to_numeric(df[COL_SHELF], errors="coerce")
+            .dropna()
+            .astype(int)
+            .astype(str)
+            .reindex(df.index, fill_value="")
+        )
+        df[COL_SELF_LOCATION] = df[COL_SELF_LOCATION].apply(clean_str).str.upper()
+
+        df[COL_RFID] = df[COL_RFID].astype(str).str.strip()
+        df = df[df[COL_RFID] != ""].drop_duplicates(subset=[COL_RFID]).copy()
+
+        df[COL_GROSS_WT] = clean_numeric(df[COL_GROSS_WT])
+        df[COL_NET_WT] = clean_numeric(df[COL_NET_WT])
+        df[COL_DIA_WT] = clean_numeric(df[COL_DIA_WT])
+        df[COL_CENTER_WT] = clean_numeric(df[COL_CENTER_WT])
+
+        # Compute total item count per LOCATION (0 if LOCATION is blank)
+        loc_counts = df.groupby(COL_LOCATION)[COL_RFID].transform("count")
+        df["location_count"] = loc_counts.where(df[COL_LOCATION] != "", 0).astype(int)
+
+        print("[INFO] Tagging image source availability for designs...")
+        df["image_source"] = df[COL_DESIGN_NO].apply(get_image_source_for_style)
+
+        def get_uniques(col_name):
+            if col_name not in df.columns:
+                return []
+            return sorted([x for x in df[col_name].unique() if x])
+
+        _filter_options_cache = {
+            "dropdowns": {
+                "bag_no": get_uniques(COL_BAG_NO),
+                "so_no": get_uniques(COL_SO_NO),
+                "customer": get_uniques(COL_CUSTOMER),
+                "design_no": get_uniques(COL_DESIGN_NO),
+                "description": get_uniques(COL_DESCRIPTION),
+                "dia_qlty": get_uniques(COL_DIA_QLTY),
+                "metal_kt": get_uniques(COL_METAL_KT),
+                "location": get_uniques(COL_LOCATION),
+                "sublocation": get_uniques(COL_SUBLOCATION),
+                "shelf": sorted(get_uniques(COL_SHELF), key=lambda x: int(x) if x.isdigit() else 999),
+                "self_location": get_uniques(COL_SELF_LOCATION),
+                "rfid": get_uniques(COL_RFID),
+                "set_code": get_uniques(COL_SET_CODE),
+                "cent_sz": get_uniques(COL_CENT_SZ),
+            },
+            "ranges": {
+                "min_gross_wt": float(df[COL_GROSS_WT].min()),
+                "max_gross_wt": float(df[COL_GROSS_WT].max()),
+                "min_net_wt": float(df[COL_NET_WT].min()),
+                "max_net_wt": float(df[COL_NET_WT].max()),
+                "min_dia_wt": float(df[COL_DIA_WT].min()),
+                "max_dia_wt": float(df[COL_DIA_WT].max()),
+                "min_center_wt": float(df[COL_CENTER_WT].min()),
+                "max_center_wt": float(df[COL_CENTER_WT].max()),
+            }
+        }
+        _range_layout_cache = _build_range_layout_from_df(df)
+
+        # Save everything to SQLite
+        with sqlite3.connect(DB_FILE) as conn:
+            df.to_sql("items", conn, if_exists="replace", index=False)
+
+            indexed_cols = [
+                COL_BAG_NO, COL_SO_NO, COL_CUSTOMER, COL_DESIGN_NO,
+                COL_DESCRIPTION, COL_DIA_QLTY, COL_METAL_KT, COL_LOCATION,
+                COL_SUBLOCATION, COL_SHELF, COL_SELF_LOCATION, COL_RFID,
+                COL_SET_CODE, COL_CENT_SZ, "image_source",
+                COL_GROSS_WT, COL_NET_WT, COL_DIA_WT, COL_CENTER_WT
+            ]
+            for idx, col_name in enumerate(indexed_cols):
+                if col_name in df.columns:
+                    conn.execute(f'CREATE INDEX IF NOT EXISTS idx_items_{idx} ON items ("{col_name}")')
+            conn.commit()
+
+        _df_cache = df
+        _last_mtime = sig
+        print(f"[INFO] Engine ready & SQLite DB updated: {len(df):,} items.")
+
+    return _df_cache
+
+
+def get_range_layout_matrix() -> dict:
+    global _range_layout_cache
+    if _range_layout_cache is None:
+        load_data()
+    return _range_layout_cache
