@@ -130,7 +130,7 @@ def api_get_products(
     max_center_wt: Optional[float] = None,
     # Pagination
     page: int = Query(default=1, ge=1),
-    page_size: int = Query(default=24, ge=12, le=96)
+    page_size: int = Query(default=24, ge=12, le=500)
 ):
     load_data()
     return apply_filters_and_paginate(
