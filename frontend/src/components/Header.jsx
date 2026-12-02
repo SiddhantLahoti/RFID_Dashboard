@@ -6,6 +6,7 @@ export default function Header({
   onSearchChange,
   onSearchSubmit,
   totalItems = 0,
+  compareCount = 0,
   syncStatus,
   onRefresh,
   activeTab,
@@ -39,6 +40,22 @@ export default function Header({
             }`}
           >
             Range Layout (35 Shelves)
+          </button>
+
+          <button
+            onClick={() => onTabChange('tray_compare')}
+            className={`px-3 py-1 rounded-md transition-all flex items-center gap-1.5 ${
+              activeTab === 'tray_compare'
+                ? 'bg-white text-blue-600 shadow-xs'
+                : 'text-slate-500 hover:text-slate-800'
+            }`}
+          >
+            <span>Tray Compare</span>
+            {compareCount > 0 && (
+              <span className="px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-blue-600 text-white">
+                {compareCount}
+              </span>
+            )}
           </button>
         </div>
 

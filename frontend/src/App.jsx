@@ -4,6 +4,9 @@ import SidebarFilters from './components/SidebarFilters';
 import ProductGrid from './components/ProductGrid';
 import { fetchServerStatus, fetchFilterOptions, fetchProducts } from './api/stockApi';
 import RangeLayoutView from './components/RangeLayoutView';
+import TrayCompareView from './components/TrayCompareView';
+import ImageZoomModal from './components/ImageZoomModal';
+
 const INITIAL_FILTERS = {
   search: '',
   image_source: 'all',
@@ -36,6 +39,9 @@ export default function App() {
   const [products, setProducts] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
   const [activeTab, setActiveTab] = useState('designs'); // 'designs' | 'range_layout'
+  const [compareTrays, setCompareTrays] = useState([]);
+  const [zoomedItem, setZoomedItem] = useState(null);
+
   // Pagination State
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(24);
@@ -116,6 +122,36 @@ export default function App() {
     setPage(1);
     setActiveTab('designs');
   };
+  const handleToggleCompareTray = (trayObj) => {
+    setCompareTrays((prev) => {
+      const exists = prev.some(
+        (t) =>
+          t.location === trayObj.location &&
+          String(t.shelfNo || '') === String(trayObj.shelfNo || '') &&
+          (t.slot || '') === (trayObj.slot || '')
+      );
+      if (exists) {
+        return prev.filter(
+          (t) =>
+            !(
+              t.location === trayObj.location &&
+              String(t.shelfNo || '') === String(trayObj.shelfNo || '') &&
+              (t.slot || '') === (trayObj.slot || '')
+            )
+        );
+      }
+      return [...prev, trayObj];
+    });
+  };
+
+  const handleAddCompareTray = (trayObj) => {
+    setCompareTrays((prev) => {
+      if (prev.some((t) => t.location === trayObj.location)) return prev;
+      return [...prev, trayObj];
+    });
+  };
+
+  const handleClearCompareTrays = () => setCompareTrays([]);
 
   const handleForceRefresh = async () => {
     try {
@@ -137,6 +173,7 @@ export default function App() {
         onSearchChange={(val) => handleFilterChange('search', val)}
         onSearchSubmit={handleApplyFilters}
         totalItems={totalItems}
+        compareCount={compareTrays.length}
         syncStatus={syncStatus}
         onRefresh={handleForceRefresh}
         activeTab={activeTab}
@@ -167,12 +204,27 @@ export default function App() {
                 setPageSize(newSize);
                 setPage(1);
               }}
+              onZoom={setZoomedItem}
             />
           </>
+        ) : activeTab === 'range_layout' ? (
+          <RangeLayoutView
+            onSelectTray={handleSelectTrayFromLayout}
+            compareTrays={compareTrays}
+            onToggleCompareTray={handleToggleCompareTray}
+          />
         ) : (
-          <RangeLayoutView onSelectTray={handleSelectTrayFromLayout} />
+          <TrayCompareView
+            compareTrays={compareTrays}
+            onAddTray={handleAddCompareTray}
+            onRemoveTray={handleToggleCompareTray}
+            onClearTrays={handleClearCompareTrays}
+            onZoomItem={setZoomedItem}
+          />
         )}
       </div>
+
+      <ImageZoomModal item={zoomedItem} onClose={() => setZoomedItem(null)} />
     </div>
   );
 }

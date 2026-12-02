@@ -1,7 +1,14 @@
 import React, { useState } from 'react';
-import { X, Search, ExternalLink, Box } from 'lucide-react';
+import { X, Search, ExternalLink, Box, Plus, Check } from 'lucide-react';
 
-export default function TrayDrawer({ isOpen, onClose, cellData, onSelectTray }) {
+export default function TrayDrawer({
+  isOpen,
+  onClose,
+  cellData,
+  onSelectTray,
+  compareTrays = [],
+  onToggleCompareTray,
+}) {
   const [traySearch, setTraySearch] = useState('');
 
   if (!isOpen || !cellData) return null;
@@ -73,29 +80,66 @@ export default function TrayDrawer({ isOpen, onClose, cellData, onSelectTray }) 
           {filteredTrays.length === 0 ? (
             <div className="text-center py-12 text-slate-400 text-xs">No matching trays in this row</div>
           ) : (
-            filteredTrays.map((t) => (
-              <div
-                key={t.location}
-                onClick={() => onSelectTray(shelfNo, slot, t.location)}
-                className="group p-3 border border-slate-200 rounded-lg hover:border-blue-400 hover:shadow-xs transition-all cursor-pointer flex items-center justify-between bg-white"
-              >
-                <div className="flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-md bg-slate-100 flex items-center justify-center text-slate-500 group-hover:bg-blue-50 group-hover:text-blue-600">
-                    <Box size={16} />
-                  </div>
-                  <div>
-                    <div className="text-xs font-bold text-slate-800 group-hover:text-blue-600 font-mono">
-                      {t.location}
+            filteredTrays.map((t) => {
+              const isAdded = compareTrays.some(
+                (ct) =>
+                  ct.location === t.location &&
+                  String(ct.shelfNo || '') === String(shelfNo || '') &&
+                  (ct.slot || '') === (slot || '')
+              );
+
+              return (
+                <div
+                  key={t.location}
+                  onClick={() => onSelectTray(shelfNo, slot, t.location)}
+                  className="group p-3 border border-slate-200 rounded-lg hover:border-blue-400 hover:shadow-xs transition-all cursor-pointer flex items-center justify-between gap-2 bg-white"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-8 h-8 rounded-md bg-slate-100 flex items-center justify-center text-slate-500 group-hover:bg-blue-50 group-hover:text-blue-600 shrink-0">
+                      <Box size={16} />
                     </div>
-                    <div className="text-[11px] text-slate-400">{t.count} items stored</div>
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold text-slate-800 group-hover:text-blue-600 font-mono truncate">
+                        {t.location}
+                      </div>
+                      <div className="text-[11px] text-slate-400">{t.count} items stored</div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onToggleCompareTray?.({
+                          location: t.location,
+                          shelfNo,
+                          slot,
+                          count: t.count,
+                        });
+                      }}
+                      className={`px-2.5 py-1 rounded-md text-[11px] font-semibold flex items-center gap-1 border transition-colors ${
+                        isAdded
+                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
+                          : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-blue-50 hover:text-blue-700 hover:border-blue-200'
+                      }`}
+                    >
+                      {isAdded ? (
+                        <>
+                          <Check size={12} />
+                          <span>Added</span>
+                        </>
+                      ) : (
+                        <>
+                          <Plus size={12} />
+                          <span>Compare</span>
+                        </>
+                      )}
+                    </button>
                   </div>
                 </div>
-                <div className="flex items-center gap-1 text-[11px] font-medium text-blue-600 opacity-0 group-hover:opacity-100">
-                  <span>View Designs</span>
-                  <ExternalLink size={12} />
-                </div>
-              </div>
-            ))
+              );
+            })
           )}
         </div>
       </div>

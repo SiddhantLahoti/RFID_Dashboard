@@ -3,7 +3,12 @@ import { fetchRangeLayout } from '../api/stockApi';
 import TrayDrawer from './TrayDrawer';
 import { Box, Layers } from 'lucide-react';
 
-export default function RangeLayoutView({ onSelectTray }) {
+
+export default function RangeLayoutView({
+  onSelectTray,
+  compareTrays = [],
+  onToggleCompareTray,
+}) {
   const [layoutData, setLayoutData] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [selectedCell, setSelectedCell] = useState(null);
@@ -182,6 +187,8 @@ export default function RangeLayoutView({ onSelectTray }) {
         onClose={() => setSelectedCell(null)}
         cellData={selectedCell}
         onSelectTray={onSelectTray}
+        compareTrays={compareTrays}
+        onToggleCompareTray={onToggleCompareTray}
       />
     </div>
   );

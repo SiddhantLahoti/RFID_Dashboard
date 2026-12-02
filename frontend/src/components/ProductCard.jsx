@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Gem, ImageOff } from 'lucide-react';
 
-export default function ProductCard({ item }) {
+export default function ProductCard({ item, onZoom }) {
   const [imgError, setImgError] = useState(false);
 
   const designNo = item["DesignNo"] || "-";
@@ -29,7 +29,11 @@ export default function ProductCard({ item }) {
   <div className="bg-white rounded-xl border border-slate-200/90 p-3.5 shadow-xs hover:shadow-md transition-all flex flex-col justify-between">
     <div>
       {/* 1. Image Canvas Area */}
-      <div className="relative h-52 bg-white rounded-lg flex items-center justify-center p-3 border border-slate-100 overflow-hidden mb-3">
+      <div
+        onClick={() => onZoom?.(item)}
+        title="Click to zoom"
+        className="relative h-52 bg-white rounded-lg flex items-center justify-center p-3 border border-slate-100 overflow-hidden mb-3 cursor-zoom-in"
+      >      
         {/* Source Badge (Sketch / 500x500) */}
         <div className="absolute top-2 left-2 z-10">
           {imageSource === 'secondary' && (

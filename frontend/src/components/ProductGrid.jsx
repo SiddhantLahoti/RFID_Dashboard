@@ -10,7 +10,8 @@ export default function ProductGrid({
   pageSize,
   isLoading,
   onPageChange,
-  onPageSizeChange
+  onPageSizeChange,
+  onZoom
 }) {
   return (
 <main className="flex-1 overflow-y-auto h-[calc(100vh-93px)] pr-1">     
@@ -51,8 +52,9 @@ export default function ProductGrid({
           <p className="text-xs text-slate-400">Try loosening your filter parameters or search terms.</p>
         </div>
       ) : (
-<div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">          {products.map((item) => (
-            <ProductCard key={item["RFID CODE"]} item={item} />
+<div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+            {products.map((item) => (
+            <ProductCard key={item["RFID CODE"]} item={item} onZoom={onZoom} />
           ))}
         </div>
       )}
