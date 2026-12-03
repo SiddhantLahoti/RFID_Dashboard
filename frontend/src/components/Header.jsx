@@ -16,7 +16,7 @@ export default function Header({
     <header className="sticky top-0 z-40 bg-white border-b border-slate-200 px-6 py-2.5 flex items-center justify-between gap-4 shadow-xs">
       <div className="flex items-center gap-5">
         <h1 className="text-lg font-bold text-slate-900 tracking-tight">
-          RFID Dashboard
+          Range Dashboard
         </h1>
 
         {/* Tab Switcher */}

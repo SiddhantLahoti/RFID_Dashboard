@@ -9,8 +9,8 @@ EXCEL_SHEET_NAME = "DETAILS"
 EXCEL_SKIP_ROWS = 4  # Row 5 contains the actual headers
 
 # Image Folders (Set your actual mounted drive paths)
-PRIMARY_IMG_DIR = r"Y:\\"       # 500x500 primary renders
-FALLBACK_IMG_DIR = r"Z:\LD"     # LD sketches / secondary renders
+PRIMARY_IMG_DIR = r"\\192.168.6.152\ignetmain\F-Drive\Individuals\SALES-MKTG\500x500"       # 500x500 primary renders
+FALLBACK_IMG_DIR = r"\\192.168.6.55\mwpict\LD"     # LD sketches / secondary renders
 IMAGE_CACHE_DIR = os.path.join(BASE_DIR, ".cache_images")
 
 # Column Definitions matching the Excel sheet
