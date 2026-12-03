@@ -15,6 +15,8 @@ env/
 *.xls
 *.csv
 rfid_cache.db
+python-embed
+node-embed
 
 # Streamlit runtime & cache
 .streamlit/secrets.toml
