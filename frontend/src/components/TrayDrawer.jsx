@@ -14,8 +14,10 @@ export default function TrayDrawer({
   if (!isOpen || !cellData) return null;
 
   const { shelfNo, slot, color, market, category, trayRange, trays, totalPcs } = cellData;
-  const filteredTrays = (trays || []).filter((t) =>
-    t.location.toLowerCase().includes(traySearch.toLowerCase())
+  const filteredTrays = (trays || []).filter(
+    (t) =>
+      t.location.toLowerCase().includes(traySearch.toLowerCase()) ||
+      (t.sublocation || '').toLowerCase().includes(traySearch.toLowerCase())
   );
 
   return (
@@ -102,7 +104,14 @@ export default function TrayDrawer({
                       <div className="text-xs font-bold text-slate-800 group-hover:text-blue-600 font-mono truncate">
                         {t.location}
                       </div>
-                      <div className="text-[11px] text-slate-400">{t.count} items stored</div>
+                      <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
+                        <span className="text-[11px] text-slate-400">{t.count} items stored</span>
+                        {t.sublocation && (
+                          <span className="bg-purple-50 text-purple-700 border border-purple-200/70 text-[10px] font-semibold px-1.5 py-0.2 rounded truncate max-w-[160px]">
+                            {t.sublocation}
+                          </span>
+                        )}
+                      </div>
                     </div>
                   </div>
 

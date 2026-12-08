@@ -88,7 +88,17 @@ def _build_range_layout_from_df(df: pd.DataFrame) -> dict:
     """Builds the 35-shelf A/B/C/D layout summary from the DataFrame."""
     shelves = []
     valid_df = df[df[COL_SHELF] != ""]
-    grouped = valid_df.groupby([COL_SHELF, COL_SELF_LOCATION, COL_LOCATION]).size().reset_index(name="count")
+    grouped = (
+        valid_df.groupby([COL_SHELF, COL_SELF_LOCATION, COL_LOCATION])
+        .agg(
+            count=(COL_RFID, "size"),
+            sublocation=(
+                COL_SUBLOCATION,
+                lambda s: ", ".join(sorted({str(x).strip() for x in s if str(x).strip()}))
+            ),
+        )
+        .reset_index()
+    )
 
     for shelf_no in range(1, 36):
         slots_meta = SHELF_LAYOUT_BLUEPRINT[shelf_no]
@@ -99,7 +109,11 @@ def _build_range_layout_from_df(df: pd.DataFrame) -> dict:
             color, market, category, tray_range = slots_meta[slot_key]
             sub = grouped[(grouped[COL_SHELF] == str(shelf_no)) & (grouped[COL_SELF_LOCATION] == slot_key)]
             trays = [
-                {"location": row[COL_LOCATION], "count": int(row["count"])}
+                {
+                    "location": row[COL_LOCATION],
+                    "count": int(row["count"]),
+                    "sublocation": row["sublocation"],
+                }
                 for _, row in sub.iterrows()
                 if row[COL_LOCATION]
             ]
