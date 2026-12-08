@@ -92,6 +92,7 @@ export default function TrayCompareView({
                 shelfNo: shelf.shelf_no,
                 slot: slotKey,
                 count: t.count,
+                sublocation: t.sublocation || '',
               });
             }
           }
@@ -283,6 +284,9 @@ export default function TrayCompareView({
             const key = `${tray.shelfNo || ''}-${tray.slot || ''}-${tray.location}`;
             const items = trayItemsMap[key] || [];
             const isLoading = Boolean(loadingMap[key]);
+            const sublocation =
+              tray.sublocation ||
+              [...new Set(items.map((i) => i['sublocation.']).filter(Boolean))].join(', ');
 
             return (
               <div
@@ -296,6 +300,11 @@ export default function TrayCompareView({
                     {tray.shelfNo && (
                       <span className="text-[10px] font-semibold bg-white/15 px-1.5 py-0.5 rounded shrink-0">
                         Shelf {tray.shelfNo}{tray.slot ? ` • ${tray.slot}` : ''}
+                      </span>
+                    )}
+                    {sublocation && (
+                      <span className="text-[10px] font-semibold bg-purple-500/25 text-purple-200 border border-purple-400/30 px-1.5 py-0.5 rounded truncate max-w-[160px]">
+                        {sublocation}
                       </span>
                     )}
                     <span className="text-[10px] text-slate-300 shrink-0">

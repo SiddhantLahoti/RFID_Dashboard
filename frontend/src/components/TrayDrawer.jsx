@@ -125,6 +125,7 @@ export default function TrayDrawer({
                           shelfNo,
                           slot,
                           count: t.count,
+                          sublocation: t.sublocation || '',
                         });
                       }}
                       className={`px-2.5 py-1 rounded-md text-[11px] font-semibold flex items-center gap-1 border transition-colors ${
