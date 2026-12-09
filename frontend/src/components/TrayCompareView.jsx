@@ -1,6 +1,9 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { fetchProducts, fetchRangeLayout } from '../api/stockApi';
-import { Plus, X, Trash2, Search, Gem, Grid3X3, LayoutGrid ,ChevronDown , Check } from 'lucide-react';
+import { fetchProducts, fetchRangeLayout, exportShortlistExcel } from '../api/stockApi';
+import {
+  Plus, X, Trash2, Search, Gem, Grid3X3,
+  LayoutGrid, ChevronDown, Check, Star, Download
+} from 'lucide-react';
 
 const EMPTY_QUERY_FILTERS = {
   search: '',
@@ -28,19 +31,44 @@ const EMPTY_QUERY_FILTERS = {
   max_center_wt: '',
 };
 
-function PhotoOnlyTile({ item, onZoom }) {
+function PhotoOnlyTile({ item, onZoom, isShortlisted, onToggleShortlist }) {
   const [imgError, setImgError] = useState(false);
   const designNo = item['DesignNo'] || '-';
   const imageSource = item['image_source'] || 'none';
   const imageUrl = `/api/image/${encodeURIComponent(designNo)}`;
 
   return (
-    <button
-      type="button"
+    <div
+      role="button"
+      tabIndex={0}
       onClick={() => onZoom(item)}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') onZoom(item);
+      }}
       title={`${designNo} • RFID: ${item['RFID CODE'] || '-'}`}
-      className="bg-white border border-slate-200/80 rounded-md overflow-hidden flex flex-col hover:border-blue-400 hover:shadow-xs transition-all cursor-zoom-in group"
+      className={`relative bg-white rounded-md overflow-hidden flex flex-col transition-all cursor-zoom-in group border ${
+        isShortlisted
+          ? 'border-amber-400 ring-1 ring-amber-300 shadow-xs'
+          : 'border-slate-200/80 hover:border-blue-400 hover:shadow-xs'
+      }`}
     >
+      {/* Top-Right Shortlist Star Button */}
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          onToggleShortlist?.(item);
+        }}
+        title={isShortlisted ? 'Remove from shortlist' : 'Shortlist design'}
+        className={`absolute top-1 right-1 z-10 p-1 rounded-full transition-all ${
+          isShortlisted
+            ? 'bg-amber-50 text-amber-500 shadow-2xs'
+            : 'bg-white/85 text-slate-300 hover:text-amber-500 hover:bg-white opacity-80 group-hover:opacity-100'
+        }`}
+      >
+        <Star size={13} className={isShortlisted ? 'fill-amber-400 text-amber-500' : ''} />
+      </button>
+
       <div className="aspect-square w-full p-1.5 flex items-center justify-center overflow-hidden bg-white">
         {imageSource !== 'none' && !imgError ? (
           <img
@@ -55,10 +83,16 @@ function PhotoOnlyTile({ item, onZoom }) {
         )}
       </div>
 
-      <div className="w-full px-1 py-0.5 bg-slate-50 border-t border-slate-100 text-[9px] font-mono font-semibold text-slate-700 truncate text-center">
+      <div
+        className={`w-full px-1 py-0.5 border-t text-[9px] font-mono font-semibold truncate text-center ${
+          isShortlisted
+            ? 'bg-amber-50/80 border-amber-200 text-amber-900'
+            : 'bg-slate-50 border-slate-100 text-slate-700'
+        }`}
+      >
         {designNo}
       </div>
-    </button>
+    </div>
   );
 }
 
@@ -74,11 +108,16 @@ export default function TrayCompareView({
   onRemoveTray,
   onClearTrays,
   onZoomItem,
+  shortlistedItems = [],
+  onToggleShortlistItem,
+  onToggleShortlistTray,
+  onClearShortlist,
 }) {
   const [allTrays, setAllTrays] = useState([]);
   const [trayItemsMap, setTrayItemsMap] = useState({});
   const [loadingMap, setLoadingMap] = useState({});
   const [density, setDensity] = useState('5x5'); // '6x6' | '5x5' | '3x3'
+  const [isExporting, setIsExporting] = useState(false);
 
   // Cascading multi-select filter states
   const [selectedMarkets, setSelectedMarkets] = useState([]);
@@ -300,6 +339,24 @@ export default function TrayCompareView({
       matchedTraysToAdd.forEach((t) => onAddTray(t));
     }
     handleResetSelection();
+  };
+
+  const shortlistedRfidSet = useMemo(
+    () => new Set(shortlistedItems.map((i) => i['RFID CODE'])),
+    [shortlistedItems]
+  );
+
+  const handleDownloadShortlist = async () => {
+    if (shortlistedItems.length === 0 || isExporting) return;
+    setIsExporting(true);
+    try {
+      await exportShortlistExcel(shortlistedItems);
+    } catch (err) {
+      console.error('Excel export failed:', err);
+      alert('Failed to download Excel file. Please check server connection.');
+    } finally {
+      setIsExporting(false);
+    }
   };
 
   const gridColsClass =
@@ -590,6 +647,35 @@ export default function TrayCompareView({
               </button>
             ))}
           </div>
+            
+            <button
+            type="button"
+            disabled={shortlistedItems.length === 0 || isExporting}
+            onClick={handleDownloadShortlist}
+            className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border transition-colors ${
+              shortlistedItems.length > 0
+                ? 'bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-600 shadow-2xs cursor-pointer'
+                : 'bg-slate-50 text-slate-400 border-slate-200 cursor-not-allowed'
+            }`}
+          >
+            <Download size={13} />
+            <span>
+              {isExporting
+                ? 'Exporting...'
+                : `Download Shortlist (${shortlistedItems.length})`}
+            </span>
+          </button>
+
+          {shortlistedItems.length > 0 && (
+            <button
+              type="button"
+              onClick={onClearShortlist}
+              title="Clear all shortlisted stars"
+              className="px-2 py-1.5 text-[11px] font-semibold text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded-lg transition-colors"
+            >
+              Clear Shortlisted Items
+            </button>
+          )}
 
           {compareTrays.length > 0 && (
             <button
@@ -624,6 +710,9 @@ export default function TrayCompareView({
             const sublocation =
               tray.sublocation ||
               [...new Set(items.map((i) => i['sublocation.']).filter(Boolean))].join(', ');
+            const allTrayShortlisted =
+              items.length > 0 &&
+              items.every((item) => shortlistedRfidSet.has(item['RFID CODE']));
 
             return (
               <div
@@ -648,14 +737,40 @@ export default function TrayCompareView({
                       ({isLoading ? '...' : items.length} pcs)
                     </span>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => onRemoveTray(tray)}
-                    title="Remove tray"
-                    className="p-1 rounded hover:bg-white/20 text-slate-300 hover:text-white shrink-0"
-                  >
-                    <X size={14} />
-                  </button>
+
+                  <div className="flex items-center gap-1 shrink-0">
+                    {items.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => onToggleShortlistTray?.(items)}
+                        title={
+                          allTrayShortlisted
+                            ? 'Unshortlist all items in this tray'
+                            : 'Shortlist all items in this tray'
+                        }
+                        className={`flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold transition-colors ${
+                          allTrayShortlisted
+                            ? 'bg-amber-400/25 text-amber-300 hover:bg-amber-400/35'
+                            : 'bg-white/10 text-slate-200 hover:bg-white/20 hover:text-amber-300'
+                        }`}
+                      >
+                        <Star
+                          size={12}
+                          className={allTrayShortlisted ? 'fill-amber-400 text-amber-400' : ''}
+                        />
+                        <span>{allTrayShortlisted ? 'All Starred' : 'Star All'}</span>
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => onRemoveTray(tray)}
+                      title="Remove tray"
+                      className="p-1 rounded hover:bg-white/20 text-slate-300 hover:text-white"
+                    >
+                      <X size={14} />
+                    </button>
+                  </div>
                 </div>
 
                 {/* Photo-Only Grid */}
@@ -675,6 +790,8 @@ export default function TrayCompareView({
                           key={item['RFID CODE']}
                           item={item}
                           onZoom={onZoomItem}
+                          isShortlisted={shortlistedRfidSet.has(item['RFID CODE'])}
+                          onToggleShortlist={onToggleShortlistItem}
                         />
                       ))}
                     </div>

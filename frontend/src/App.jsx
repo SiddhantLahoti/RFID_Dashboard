@@ -41,6 +41,7 @@ export default function App() {
   const [activeTab, setActiveTab] = useState('designs'); // 'designs' | 'range_layout'
   const [compareTrays, setCompareTrays] = useState([]);
   const [zoomedItem, setZoomedItem] = useState(null);
+  const [shortlistedItems, setShortlistedItems] = useState([]);
 
   // Pagination State
   const [page, setPage] = useState(1);
@@ -166,6 +167,39 @@ export default function App() {
 
   const handleClearCompareTrays = () => setCompareTrays([]);
 
+  const handleToggleShortlistItem = (item) => {
+    const rfid = item['RFID CODE'];
+    if (!rfid) return;
+    setShortlistedItems((prev) => {
+      const exists = prev.some((x) => x['RFID CODE'] === rfid);
+      if (exists) {
+        return prev.filter((x) => x['RFID CODE'] !== rfid);
+      }
+      return [...prev, item];
+    });
+  };
+
+  const handleToggleShortlistTray = (trayItems) => {
+    if (!trayItems || trayItems.length === 0) return;
+    setShortlistedItems((prev) => {
+      const prevRfids = new Set(prev.map((x) => x['RFID CODE']));
+      const allAlreadyShortlisted = trayItems.every((item) =>
+        prevRfids.has(item['RFID CODE'])
+      );
+
+      if (allAlreadyShortlisted) {
+        const trayRfids = new Set(trayItems.map((x) => x['RFID CODE']));
+        return prev.filter((x) => !trayRfids.has(x['RFID CODE']));
+      }
+
+      const newItems = trayItems.filter((item) => !prevRfids.has(item['RFID CODE']));
+      return [...prev, ...newItems];
+    });
+  };
+
+  const handleClearShortlist = () => setShortlistedItems([]);
+
+
   const handleForceRefresh = async () => {
     try {
       await fetch('/api/refresh', { method: 'POST' });
@@ -234,6 +268,10 @@ export default function App() {
             onRemoveTray={handleToggleCompareTray}
             onClearTrays={handleClearCompareTrays}
             onZoomItem={setZoomedItem}
+            shortlistedItems={shortlistedItems}
+            onToggleShortlistItem={handleToggleShortlistItem}
+            onToggleShortlistTray={handleToggleShortlistTray}
+            onClearShortlist={handleClearShortlist}
           />
         )}
       </div>

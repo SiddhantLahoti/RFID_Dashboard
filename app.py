@@ -1,4 +1,10 @@
 import os
+import io
+from pydantic import BaseModel
+from PIL import Image as PILImage
+from openpyxl import Workbook
+from openpyxl.drawing.image import Image as XLImage
+from openpyxl.styles import Font, Alignment, PatternFill, Border, Side
 import threading
 import time
 from typing import Optional, List
@@ -16,6 +22,9 @@ from image_service import (
     _primary_index,
     _fallback_index
 )
+from openpyxl.drawing.spreadsheet_drawing import OneCellAnchor, AnchorMarker
+from openpyxl.drawing.xdr import XDRPositiveSize2D
+from openpyxl.utils.units import pixels_to_EMU
 
 FRONTEND_DIST = os.path.join(os.path.dirname(__file__), "frontend", "dist")
 FRONTEND_ASSETS = os.path.join(FRONTEND_DIST, "assets")
@@ -174,6 +183,126 @@ def api_get_range_layout():
     """Returns the pre-aggregated 7x5 range layout matrix."""
     return get_range_layout_matrix()
 
+class ShortlistItem(BaseModel):
+    design_no: str
+    location: str = ""
+
+class ExportShortlistRequest(BaseModel):
+    items: List[ShortlistItem]
+
+@app.post("/api/export-shortlist")
+def api_export_shortlist(payload: ExportShortlistRequest):
+    """Generates an Excel workbook with Sr. No., high-res embedded Image, Design Number, and Location."""
+    if not payload.items:
+        raise HTTPException(status_code=400, detail="No shortlisted items provided")
+
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Shortlisted Designs"
+
+    headers = ["Sr. No.", "Image", "Design Number", "Location"]
+    ws.append(headers)
+
+    header_fill = PatternFill(start_color="1E293B", end_color="1E293B", fill_type="solid")
+    header_font = Font(bold=True, color="FFFFFF", size=11)
+    thin_border = Border(
+        left=Side(style="thin", color="CBD5E1"),
+        right=Side(style="thin", color="CBD5E1"),
+        top=Side(style="thin", color="CBD5E1"),
+        bottom=Side(style="thin", color="CBD5E1"),
+    )
+
+    ws.row_dimensions[1].height = 26
+    for col_idx in range(1, 5):
+        cell = ws.cell(row=1, column=col_idx)
+        cell.fill = header_fill
+        cell.font = header_font
+        cell.alignment = Alignment(horizontal="center", vertical="center")
+        cell.border = thin_border
+
+    ws.column_dimensions["A"].width = 10
+    ws.column_dimensions["B"].width = 20
+    ws.column_dimensions["C"].width = 24
+    ws.column_dimensions["D"].width = 22
+
+    img_streams = []  # Keep streams alive until workbook is saved
+    MAX_DISPLAY_PX = 115
+
+    for idx, item in enumerate(payload.items, start=1):
+        row_num = idx + 1
+        ws.row_dimensions[row_num].height = 95
+
+        c1 = ws.cell(row=row_num, column=1, value=idx)
+        c2 = ws.cell(row=row_num, column=2, value="")
+        c3 = ws.cell(row=row_num, column=3, value=item.design_no)
+        c4 = ws.cell(row=row_num, column=4, value=item.location)
+
+        for col_idx, c in enumerate([c1, c2, c3, c4], start=1):
+            c.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+            c.border = thin_border
+            if col_idx == 3:
+                c.font = Font(bold=True, size=11)
+
+        matched_path = find_image_for_style(item.design_no)
+        if matched_path:
+            try:
+                # 1. Fetch lossless full-resolution autocropped PNG bytes
+                raw_bytes = get_cropped_image_bytes(matched_path, full_resolution=True)
+                pil_img = PILImage.open(io.BytesIO(raw_bytes))
+                orig_w, orig_h = pil_img.size
+
+                # Cap huge scans (e.g., >1000px) to 800px so file size stays fast while remaining ultra-crisp
+                if max(orig_w, orig_h) > 800:
+                    pil_img.thumbnail((800, 800), PILImage.Resampling.LANCZOS)
+
+                buf = io.BytesIO()
+                pil_img.save(buf, format="PNG", optimize=True)
+                buf.seek(0)
+                img_streams.append(buf)
+
+                # 2. Scale display box proportionally without discarding image pixels
+                scale = min(MAX_DISPLAY_PX / orig_w, MAX_DISPLAY_PX / orig_h, 1.0)
+                disp_w = round(orig_w * scale)
+                disp_h = round(orig_h * scale)
+
+                # Column B width=20 (~145px) and row height=95pt (~127px)
+                cell_w_px = 145
+                cell_h_px = 127
+                x_offset_px = max(0, (cell_w_px - disp_w) // 2)
+                y_offset_px = max(0, (cell_h_px - disp_h) // 2)
+
+                xl_img = XLImage(buf)
+                xl_img.width = disp_w
+                xl_img.height = disp_h
+
+                # AnchorMarker uses 0-based indices (Column B = 1, Row = row_num - 1)
+                marker = AnchorMarker(
+                    col=1,
+                    colOff=pixels_to_EMU(x_offset_px),
+                    row=row_num - 1,
+                    rowOff=pixels_to_EMU(y_offset_px),
+                )
+                ext = XDRPositiveSize2D(
+                    cx=pixels_to_EMU(disp_w),
+                    cy=pixels_to_EMU(disp_h),
+                )
+                xl_img.anchor = OneCellAnchor(_from=marker, ext=ext)
+                ws.add_image(xl_img)
+            except Exception as e:
+                print(f"[WARNING] Could not embed image for {item.design_no}: {e}")
+
+    output = io.BytesIO()
+    wb.save(output)
+    output.seek(0)
+
+    filename = f"Shortlisted_Designs_{datetime.now().strftime('%Y%m%d_%H%M%S')}.xlsx"
+    return Response(
+        content=output.getvalue(),
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+    
+    
 if __name__ == "__main__":
     import uvicorn
     uvicorn.run("app:app", host="0.0.0.0", port=8003, reload=True)

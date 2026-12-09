@@ -59,3 +59,28 @@ export async function fetchRangeLayout() {
   if (!res.ok) throw new Error('Failed to fetch range layout');
   return res.json();
 }
+
+export async function exportShortlistExcel(items) {
+  const res = await fetch('/api/export-shortlist', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      items: items.map((item) => ({
+        design_no: item['DesignNo'] || '',
+        location: item['LOCATION'] || '',
+      })),
+    }),
+  });
+
+  if (!res.ok) throw new Error('Failed to export shortlist Excel');
+
+  const blob = await res.blob();
+  const url = window.URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `Shortlisted_Designs_${new Date().toISOString().slice(0, 10)}.xlsx`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.URL.revokeObjectURL(url);
+}
