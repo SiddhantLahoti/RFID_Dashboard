@@ -1,6 +1,6 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { fetchProducts, fetchRangeLayout } from '../api/stockApi';
-import { Plus, X, Trash2, Search, Gem, Grid3X3, LayoutGrid } from 'lucide-react';
+import { Plus, X, Trash2, Search, Gem, Grid3X3, LayoutGrid ,ChevronDown , Check } from 'lucide-react';
 
 const EMPTY_QUERY_FILTERS = {
   search: '',
@@ -62,9 +62,15 @@ function PhotoOnlyTile({ item, onZoom }) {
   );
 }
 
+const MARKET_ORDER = [
+  'Basic', 'ROW', 'AUP', 'AUR', 'USM', 'EU FR',
+  'Color', 'R & D', 'Collection', 'MD - US', 'New PD'
+];
+
 export default function TrayCompareView({
   compareTrays,
   onAddTray,
+  onAddMultipleTrays,
   onRemoveTray,
   onClearTrays,
   onZoomItem,
@@ -73,11 +79,20 @@ export default function TrayCompareView({
   const [trayItemsMap, setTrayItemsMap] = useState({});
   const [loadingMap, setLoadingMap] = useState({});
   const [density, setDensity] = useState('5x5'); // '6x6' | '5x5' | '3x3'
-  const [dropdownOpen, setDropdownOpen] = useState(false);
-  const [traySearch, setTraySearch] = useState('');
-  const dropdownRef = useRef(null);
 
-  // Load full list of trays from Range Layout for the quick-add dropdown
+  // Cascading multi-select filter states
+  const [selectedMarkets, setSelectedMarkets] = useState([]);
+  const [selectedCategories, setSelectedCategories] = useState([]);
+  const [selectedTrayLocs, setSelectedTrayLocs] = useState([]);
+
+  // Dropdown UI state
+  const [openDropdown, setOpenDropdown] = useState(null); // 'market' | 'category' | 'tray' | null
+  const [marketSearch, setMarketSearch] = useState('');
+  const [categorySearch, setCategorySearch] = useState('');
+  const [traySearch, setTraySearch] = useState('');
+  const filterBarRef = useRef(null);
+
+  // Load full list of trays with market & sublocation metadata from Range Layout
   useEffect(() => {
     async function loadTraysList() {
       try {
@@ -86,13 +101,22 @@ export default function TrayCompareView({
         for (const shelf of data.shelves || []) {
           for (const slotKey of ['A', 'B', 'C', 'D']) {
             const slotObj = shelf.slots?.[slotKey];
+            const market = (slotObj?.market || '').trim();
             for (const t of slotObj?.trays || []) {
+              const rawSub = t.sublocation || '';
+              const sublocations = rawSub
+                .split(',')
+                .map((s) => s.trim())
+                .filter(Boolean);
+
               flat.push({
                 location: t.location,
                 shelfNo: shelf.shelf_no,
                 slot: slotKey,
                 count: t.count,
-                sublocation: t.sublocation || '',
+                market,
+                sublocation: rawSub,
+                sublocations,
               });
             }
           }
@@ -106,11 +130,11 @@ export default function TrayCompareView({
     loadTraysList();
   }, []);
 
-  // Close quick-add dropdown on outside click
+  // Close open dropdown on outside click
   useEffect(() => {
     function handleOutside(e) {
-      if (dropdownRef.current && !dropdownRef.current.contains(e.target)) {
-        setDropdownOpen(false);
+      if (filterBarRef.current && !filterBarRef.current.contains(e.target)) {
+        setOpenDropdown(null);
       }
     }
     document.addEventListener('mousedown', handleOutside);
@@ -145,6 +169,139 @@ export default function TrayCompareView({
     });
   }, [compareTrays, trayItemsMap, loadingMap]);
 
+  // Unpinned trays pool
+  const unpinnedTrays = useMemo(() => {
+    const pinnedKeys = new Set(
+      compareTrays.map((t) => `${t.shelfNo || ''}-${t.slot || ''}-${t.location}`)
+    );
+    return allTrays.filter(
+      (t) => !pinnedKeys.has(`${t.shelfNo || ''}-${t.slot || ''}-${t.location}`)
+    );
+  }, [allTrays, compareTrays]);
+
+  // 1. Cascading Market Options (filtered by Category & Tray, excluding Market itself)
+  const marketOptions = useMemo(() => {
+    const pool = unpinnedTrays.filter((t) => {
+      const matchCat =
+        selectedCategories.length === 0 ||
+        t.sublocations.some((s) => selectedCategories.includes(s));
+      const matchTray =
+        selectedTrayLocs.length === 0 || selectedTrayLocs.includes(t.location);
+      return matchCat && matchTray;
+    });
+
+    const countMap = {};
+    pool.forEach((t) => {
+      if (t.market) countMap[t.market] = (countMap[t.market] || 0) + 1;
+    });
+
+    // Keep selected markets visible even if count drops to 0
+    selectedMarkets.forEach((m) => {
+      if (!(m in countMap)) countMap[m] = 0;
+    });
+
+    const keys = Object.keys(countMap).sort((a, b) => {
+      const ia = MARKET_ORDER.indexOf(a);
+      const ib = MARKET_ORDER.indexOf(b);
+      if (ia !== -1 && ib !== -1) return ia - ib;
+      if (ia !== -1) return -1;
+      if (ib !== -1) return 1;
+      return a.localeCompare(b);
+    });
+
+    return keys
+      .filter((m) => m.toLowerCase().includes(marketSearch.toLowerCase()))
+      .map((m) => ({ value: m, count: countMap[m] }));
+  }, [unpinnedTrays, selectedCategories, selectedTrayLocs, selectedMarkets, marketSearch]);
+
+  // 2. Cascading Category (Sublocation) Options (filtered by Market & Tray, excluding Category itself)
+  const categoryOptions = useMemo(() => {
+    const pool = unpinnedTrays.filter((t) => {
+      const matchMkt =
+        selectedMarkets.length === 0 || selectedMarkets.includes(t.market);
+      const matchTray =
+        selectedTrayLocs.length === 0 || selectedTrayLocs.includes(t.location);
+      return matchMkt && matchTray;
+    });
+
+    const countMap = {};
+    pool.forEach((t) => {
+      t.sublocations.forEach((sub) => {
+        countMap[sub] = (countMap[sub] || 0) + 1;
+      });
+    });
+
+    selectedCategories.forEach((c) => {
+      if (!(c in countMap)) countMap[c] = 0;
+    });
+
+    return Object.keys(countMap)
+      .sort((a, b) => a.localeCompare(b))
+      .filter((c) => c.toLowerCase().includes(categorySearch.toLowerCase()))
+      .map((c) => ({ value: c, count: countMap[c] }));
+  }, [unpinnedTrays, selectedMarkets, selectedTrayLocs, selectedCategories, categorySearch]);
+
+  // 3. Cascading Tray Options (filtered by Market & Category, excluding Tray itself)
+  const trayOptions = useMemo(() => {
+    return unpinnedTrays.filter((t) => {
+      const matchMkt =
+        selectedMarkets.length === 0 || selectedMarkets.includes(t.market);
+      const matchCat =
+        selectedCategories.length === 0 ||
+        t.sublocations.some((s) => selectedCategories.includes(s));
+      const matchSearch =
+        t.location.toLowerCase().includes(traySearch.toLowerCase()) ||
+        t.sublocation.toLowerCase().includes(traySearch.toLowerCase());
+      return matchMkt && matchCat && matchSearch;
+    });
+  }, [unpinnedTrays, selectedMarkets, selectedCategories, traySearch]);
+
+  // Final matching trays to add when clicking Apply
+  const hasAnySelection =
+    selectedMarkets.length > 0 ||
+    selectedCategories.length > 0 ||
+    selectedTrayLocs.length > 0;
+
+  const matchedTraysToAdd = useMemo(() => {
+    if (!hasAnySelection) return [];
+    return unpinnedTrays.filter((t) => {
+      const matchMkt =
+        selectedMarkets.length === 0 || selectedMarkets.includes(t.market);
+      const matchCat =
+        selectedCategories.length === 0 ||
+        t.sublocations.some((s) => selectedCategories.includes(s));
+      const matchTray =
+        selectedTrayLocs.length === 0 || selectedTrayLocs.includes(t.location);
+      return matchMkt && matchCat && matchTray;
+    });
+  }, [unpinnedTrays, hasAnySelection, selectedMarkets, selectedCategories, selectedTrayLocs]);
+
+  const toggleItem = (setter, val) => {
+    setter((prev) =>
+      prev.includes(val) ? prev.filter((x) => x !== val) : [...prev, val]
+    );
+  };
+
+  const handleResetSelection = () => {
+    setSelectedMarkets([]);
+    setSelectedCategories([]);
+    setSelectedTrayLocs([]);
+    setMarketSearch('');
+    setCategorySearch('');
+    setTraySearch('');
+    setOpenDropdown(null);
+  };
+
+  const handleApplySelection = () => {
+    if (matchedTraysToAdd.length === 0) return;
+    if (onAddMultipleTrays) {
+      onAddMultipleTrays(matchedTraysToAdd);
+    } else {
+      matchedTraysToAdd.forEach((t) => onAddTray(t));
+    }
+    handleResetSelection();
+  };
+
   const gridColsClass =
     density === '6x6'
       ? 'grid-cols-6'
@@ -152,44 +309,181 @@ export default function TrayCompareView({
       ? 'grid-cols-3'
       : 'grid-cols-5';
 
-  const pinnedLocations = new Set(compareTrays.map((t) => t.location));
-  const filteredDropdownTrays = allTrays.filter(
-    (t) =>
-      !pinnedLocations.has(t.location) &&
-      t.location.toLowerCase().includes(traySearch.toLowerCase())
-  );
-
   return (
     <div className="flex-1 overflow-y-auto h-[calc(100vh-93px)] p-4 bg-slate-100/70">
       {/* Top Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-3 mb-4 bg-white p-3 rounded-xl border border-slate-200/80 shadow-xs">
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2.5" ref={filterBarRef}>
+          <div className="flex items-center gap-2 mr-1">
             <LayoutGrid size={16} className="text-blue-600" />
             <h2 className="text-sm font-bold text-slate-800">
               Side-by-Side Tray Compare ({compareTrays.length})
             </h2>
           </div>
 
-          {/* Quick-Add Tray Dropdown */}
-          <div className="relative" ref={dropdownRef}>
+          {/* 1. Market Multi-Select Dropdown */}
+          <div className="relative">
             <button
               type="button"
-              onClick={() => setDropdownOpen((o) => !o)}
-              className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-lg shadow-2xs transition-colors"
+              onClick={() => setOpenDropdown((o) => (o === 'market' ? null : 'market'))}
+              className={`flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg border transition-colors ${
+                selectedMarkets.length > 0
+                  ? 'bg-blue-50 text-blue-700 border-blue-300'
+                  : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+              }`}
             >
-              <Plus size={14} />
-              <span>Add Tray</span>
+              <span>
+                Market{selectedMarkets.length > 0 ? ` (${selectedMarkets.length})` : ''}
+              </span>
+              <ChevronDown size={13} />
             </button>
 
-            {dropdownOpen && (
-              <div className="absolute left-0 mt-1.5 w-72 bg-white border border-slate-200 rounded-lg shadow-xl z-40 overflow-hidden">
+            {openDropdown === 'market' && (
+              <div className="absolute left-0 mt-1.5 w-60 bg-white border border-slate-200 rounded-lg shadow-xl z-40 overflow-hidden">
                 <div className="p-2 border-b border-slate-100">
                   <div className="flex items-center px-2 py-1 bg-slate-50 rounded border border-slate-200">
                     <Search size={12} className="text-slate-400 mr-1.5 shrink-0" />
                     <input
                       type="text"
-                      placeholder="Search tray code..."
+                      placeholder="Search market..."
+                      value={marketSearch}
+                      onChange={(e) => setMarketSearch(e.target.value)}
+                      className="w-full bg-transparent text-xs focus:outline-none"
+                      autoFocus
+                    />
+                  </div>
+                </div>
+                <div className="max-h-60 overflow-y-auto py-1">
+                  {marketOptions.length === 0 ? (
+                    <div className="px-3 py-4 text-center text-xs text-slate-400">No matching markets</div>
+                  ) : (
+                    marketOptions.map((opt) => {
+                      const checked = selectedMarkets.includes(opt.value);
+                      return (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          onClick={() => toggleItem(setSelectedMarkets, opt.value)}
+                          className="w-full px-3 py-1.5 text-left hover:bg-blue-50 flex items-center justify-between text-xs"
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span
+                              className={`w-3.5 h-3.5 rounded flex items-center justify-center border shrink-0 ${
+                                checked
+                                  ? 'bg-blue-600 border-blue-600 text-white'
+                                  : 'border-slate-300 bg-white'
+                              }`}
+                            >
+                              {checked && <Check size={10} />}
+                            </span>
+                            <span className="font-semibold text-slate-800 truncate">{opt.value}</span>
+                          </div>
+                          <span className="text-[10px] font-mono text-slate-400 shrink-0">
+                            {opt.count} trays
+                          </span>
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* 2. Category (Sublocation) Multi-Select Dropdown */}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setOpenDropdown((o) => (o === 'category' ? null : 'category'))}
+              className={`flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg border transition-colors ${
+                selectedCategories.length > 0
+                  ? 'bg-purple-50 text-purple-700 border-purple-300'
+                  : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+              }`}
+            >
+              <span>
+                Category{selectedCategories.length > 0 ? ` (${selectedCategories.length})` : ''}
+              </span>
+              <ChevronDown size={13} />
+            </button>
+
+            {openDropdown === 'category' && (
+              <div className="absolute left-0 mt-1.5 w-68 bg-white border border-slate-200 rounded-lg shadow-xl z-40 overflow-hidden">
+                <div className="p-2 border-b border-slate-100">
+                  <div className="flex items-center px-2 py-1 bg-slate-50 rounded border border-slate-200">
+                    <Search size={12} className="text-slate-400 mr-1.5 shrink-0" />
+                    <input
+                      type="text"
+                      placeholder="Search sublocation category..."
+                      value={categorySearch}
+                      onChange={(e) => setCategorySearch(e.target.value)}
+                      className="w-full bg-transparent text-xs focus:outline-none"
+                      autoFocus
+                    />
+                  </div>
+                </div>
+                <div className="max-h-60 overflow-y-auto py-1">
+                  {categoryOptions.length === 0 ? (
+                    <div className="px-3 py-4 text-center text-xs text-slate-400">No matching categories</div>
+                  ) : (
+                    categoryOptions.map((opt) => {
+                      const checked = selectedCategories.includes(opt.value);
+                      return (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          onClick={() => toggleItem(setSelectedCategories, opt.value)}
+                          className="w-full px-3 py-1.5 text-left hover:bg-purple-50 flex items-center justify-between text-xs gap-2"
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span
+                              className={`w-3.5 h-3.5 rounded flex items-center justify-center border shrink-0 ${
+                                checked
+                                  ? 'bg-purple-600 border-purple-600 text-white'
+                                  : 'border-slate-300 bg-white'
+                              }`}
+                            >
+                              {checked && <Check size={10} />}
+                            </span>
+                            <span className="font-semibold text-slate-800 truncate">{opt.value}</span>
+                          </div>
+                          <span className="text-[10px] font-mono text-slate-400 shrink-0">
+                            {opt.count} trays
+                          </span>
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* 3. Specific Trays Multi-Select Dropdown */}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setOpenDropdown((o) => (o === 'tray' ? null : 'tray'))}
+              className={`flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg border transition-colors ${
+                selectedTrayLocs.length > 0
+                  ? 'bg-blue-50 text-blue-700 border-blue-300'
+                  : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+              }`}
+            >
+              <span>
+                Trays{selectedTrayLocs.length > 0 ? ` (${selectedTrayLocs.length})` : ''}
+              </span>
+              <ChevronDown size={13} />
+            </button>
+
+            {openDropdown === 'tray' && (
+              <div className="absolute left-0 mt-1.5 w-76 bg-white border border-slate-200 rounded-lg shadow-xl z-40 overflow-hidden">
+                <div className="p-2 border-b border-slate-100">
+                  <div className="flex items-center px-2 py-1 bg-slate-50 rounded border border-slate-200">
+                    <Search size={12} className="text-slate-400 mr-1.5 shrink-0" />
+                    <input
+                      type="text"
+                      placeholder="Search tray code or category..."
                       value={traySearch}
                       onChange={(e) => setTraySearch(e.target.value)}
                       className="w-full bg-transparent text-xs focus:outline-none"
@@ -198,38 +492,80 @@ export default function TrayCompareView({
                   </div>
                 </div>
                 <div className="max-h-64 overflow-y-auto py-1">
-                  {filteredDropdownTrays.length === 0 ? (
+                  {trayOptions.length === 0 ? (
                     <div className="px-3 py-4 text-center text-xs text-slate-400">
                       No matching unpinned trays
                     </div>
                   ) : (
-                    filteredDropdownTrays.map((t) => (
-                      <button
-                        key={`${t.shelfNo}-${t.slot}-${t.location}`}
-                        type="button"
-                        onClick={() => {
-                          onAddTray(t);
-                          setTraySearch('');
-                          setDropdownOpen(false);
-                        }}
-                        className="w-full px-3 py-2 text-left hover:bg-blue-50 flex items-center justify-between text-xs border-b border-slate-50 last:border-0"
-                      >
-                        <div>
-                          <div className="font-bold text-slate-800 font-mono">{t.location}</div>
-                          <div className="text-[10px] text-slate-400">
-                            Shelf {t.shelfNo} • Slot {t.slot}
+                    trayOptions.map((t) => {
+                      const checked = selectedTrayLocs.includes(t.location);
+                      return (
+                        <button
+                          key={`${t.shelfNo}-${t.slot}-${t.location}`}
+                          type="button"
+                          onClick={() => toggleItem(setSelectedTrayLocs, t.location)}
+                          className="w-full px-3 py-2 text-left hover:bg-blue-50 flex items-center justify-between text-xs border-b border-slate-50 last:border-0 gap-2"
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span
+                              className={`w-3.5 h-3.5 rounded flex items-center justify-center border shrink-0 ${
+                                checked
+                                  ? 'bg-blue-600 border-blue-600 text-white'
+                                  : 'border-slate-300 bg-white'
+                              }`}
+                            >
+                              {checked && <Check size={10} />}
+                            </span>
+                            <div className="min-w-0">
+                              <div className="font-bold text-slate-800 font-mono truncate">
+                                {t.location}
+                              </div>
+                              <div className="text-[10px] text-slate-400 truncate">
+                                {t.market ? `${t.market} • ` : ''}Shelf {t.shelfNo}-{t.slot}
+                                {t.sublocation ? ` • ${t.sublocation}` : ''}
+                              </div>
+                            </div>
                           </div>
-                        </div>
-                        <span className="text-[10px] font-semibold bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded">
-                          {t.count} pcs
-                        </span>
-                      </button>
-                    ))
+                          <span className="text-[10px] font-semibold bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded shrink-0">
+                            {t.count} pcs
+                          </span>
+                        </button>
+                      );
+                    })
                   )}
                 </div>
               </div>
             )}
           </div>
+
+          {/* Apply Button (Adds all matching trays in one click) */}
+          <button
+            type="button"
+            disabled={matchedTraysToAdd.length === 0}
+            onClick={handleApplySelection}
+            className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg shadow-2xs transition-colors ${
+              matchedTraysToAdd.length > 0
+                ? 'bg-blue-600 hover:bg-blue-700 text-white cursor-pointer'
+                : 'bg-slate-100 text-slate-400 cursor-not-allowed'
+            }`}
+          >
+            <Plus size={14} />
+            <span>
+              {hasAnySelection
+                ? `Add ${matchedTraysToAdd.length} Tray${matchedTraysToAdd.length === 1 ? '' : 's'}`
+                : 'Add Trays'}
+            </span>
+          </button>
+
+          {hasAnySelection && (
+            <button
+              type="button"
+              onClick={handleResetSelection}
+              className="text-[11px] font-semibold text-slate-400 hover:text-slate-700 px-1.5 py-1"
+            >
+              Reset
+            </button>
+          )}
         </div>
 
         {/* Right Controls: Grid Density Toggle & Clear All */}
@@ -274,8 +610,9 @@ export default function TrayCompareView({
           <Grid3X3 size={36} className="mx-auto text-slate-300 mb-3" />
           <h3 className="text-sm font-bold text-slate-800 mb-1">No trays selected for comparison</h3>
           <p className="text-xs text-slate-500">
-            Click <strong>+ Add Tray</strong> above, or open any slot in{' '}
-            <strong>Range Layout (35 Shelves)</strong> and click <strong>+ Compare</strong> on the trays you want to inspect side by side.
+            Select a <strong>Market</strong>, <strong>Category</strong>, or specific{' '}
+            <strong>Trays</strong> above and click <strong>Add Trays</strong>, or pin trays from{' '}
+            <strong>Range Layout (35 Shelves)</strong>.
           </p>
         </div>
       ) : (

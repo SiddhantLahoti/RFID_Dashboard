@@ -151,6 +151,19 @@ export default function App() {
     });
   };
 
+  const handleAddMultipleCompareTrays = (trayObjs) => {
+    setCompareTrays((prev) => {
+      const existingKeys = new Set(
+        prev.map((t) => `${t.shelfNo || ''}-${t.slot || ''}-${t.location}`)
+      );
+      const uniqueNew = trayObjs.filter(
+        (t) => !existingKeys.has(`${t.shelfNo || ''}-${t.slot || ''}-${t.location}`)
+      );
+      return [...prev, ...uniqueNew];
+    });
+  };
+
+
   const handleClearCompareTrays = () => setCompareTrays([]);
 
   const handleForceRefresh = async () => {
@@ -217,6 +230,7 @@ export default function App() {
           <TrayCompareView
             compareTrays={compareTrays}
             onAddTray={handleAddCompareTray}
+            onAddMultipleTrays={handleAddMultipleCompareTrays}
             onRemoveTray={handleToggleCompareTray}
             onClearTrays={handleClearCompareTrays}
             onZoomItem={setZoomedItem}
